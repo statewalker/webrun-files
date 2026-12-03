@@ -21,13 +21,13 @@ content into blocks that stay under the cap and can be streamed and range-read. 
 exists for the opposite need: an archive other SQLAR tools can open, in runtimes without a row
 limit.
 
-| | `SqliteFilesApi` | `SqlarFilesApi` |
-| --- | --- | --- |
-| Storage | paths -> contents -> blocks of at most 1.5 MiB | one row per file, SQLite Archive format |
-| File size | unbounded; streamed block by block | one blob, read and written whole |
-| Durable Objects | yes, every row stays under the 2 MB limit | only files whose stored row is under 2 MB |
-| Readable by `sqlite3 -A` | no | yes |
-| Identical content | stored once, shared by every path | stored per path |
+|                          | `SqliteFilesApi`                               | `SqlarFilesApi`                           |
+| ------------------------ | ---------------------------------------------- | ----------------------------------------- |
+| Storage                  | paths -> contents -> blocks of at most 1.5 MiB | one row per file, SQLite Archive format   |
+| File size                | unbounded; streamed block by block             | one blob, read and written whole          |
+| Durable Objects          | yes, every row stays under the 2 MB limit      | only files whose stored row is under 2 MB |
+| Readable by `sqlite3 -A` | no                                             | yes                                       |
+| Identical content        | stored once, shared by every path              | stored per path                           |
 
 Use `SqliteFilesApi` by default.
 
@@ -47,10 +47,10 @@ One entry point, `@statewalker/webrun-files-sqlite`: ESM (`dist/esm/index.js`), 
 database driver itself; you pass a `Db` in, so it bundles for any runtime.
 
 ```typescript
-import { newNodeSqliteDb } from '@statewalker/db-sqlite-node';
-import { SqliteFilesApi } from '@statewalker/webrun-files-sqlite';
+import { newNodeSqliteDb } from "@statewalker/db-sqlite-node";
+import { SqliteFilesApi } from "@statewalker/webrun-files-sqlite";
 
-const db = await newNodeSqliteDb({ path: 'files.db' }); // node:sqlite
+const db = await newNodeSqliteDb({ path: "files.db" }); // node:sqlite
 // or, in a Durable Object (ctx.storage, not ctx.storage.sql):
 // import { newDoSqliteDb } from '@statewalker/db-sqlite-do';
 // const db = newDoSqliteDb(this.ctx.storage);
@@ -61,34 +61,34 @@ await files.init(); // creates tables and indexes if missing; await it before an
 
 ### `SqliteFilesApi` options
 
-| Option | Default | |
-| --- | --- | --- |
+| Option        | Default                                                         |                                                                                               |
+| ------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | `compression` | `webDeflateCodec()` where `CompressionStream` exists, else none | `null` stores uncompressed; `pakoDeflateCodec(pako)` for runtimes without Compression Streams |
-| `tablePrefix` | `"fs_"` | several file systems in one database |
-| `blockSize` | 1 MiB | uncompressed bytes per block for new writes, 1 byte to 1.5 MiB |
+| `tablePrefix` | `"fs_"`                                                         | several file systems in one database                                                          |
+| `blockSize`   | 1 MiB                                                           | uncompressed bytes per block for new writes, 1 byte to 1.5 MiB                                |
 
 ### `SqlarFilesApi` codecs (`codec` option)
 
-| Codec | Uses | When |
-| --- | --- | --- |
-| `defaultCodec()` | `webCodec()` or `rawCodec()` | the default: `webCodec()` where `CompressionStream` exists, `rawCodec()` elsewhere |
-| `webCodec({ minSize? })` | `CompressionStream("deflate")` | browsers, Workers, Node, Deno, Bun |
-| `pakoCodec(pako, { minSize?, level? })` | an injected `pako` module | runtimes without Compression Streams |
-| `rawCodec()` | nothing | never compresses, and refuses to read compressed rows |
+| Codec                                   | Uses                           | When                                                                               |
+| --------------------------------------- | ------------------------------ | ---------------------------------------------------------------------------------- |
+| `defaultCodec()`                        | `webCodec()` or `rawCodec()`   | the default: `webCodec()` where `CompressionStream` exists, `rawCodec()` elsewhere |
+| `webCodec({ minSize? })`                | `CompressionStream("deflate")` | browsers, Workers, Node, Deno, Bun                                                 |
+| `pakoCodec(pako, { minSize?, level? })` | an injected `pako` module      | runtimes without Compression Streams                                               |
+| `rawCodec()`                            | nothing                        | never compresses, and refuses to read compressed rows                              |
 
 ## Examples
 
 ### Stream a large file through `SqliteFilesApi`
 
 ```typescript
-import { newNodeSqliteDb } from '@statewalker/db-sqlite-node';
-import { SqliteFilesApi } from '@statewalker/webrun-files-sqlite';
+import { newNodeSqliteDb } from "@statewalker/db-sqlite-node";
+import { SqliteFilesApi } from "@statewalker/webrun-files-sqlite";
 
-const files = new SqliteFilesApi(await newNodeSqliteDb({ path: 'files.db' }));
+const files = new SqliteFilesApi(await newNodeSqliteDb({ path: "files.db" }));
 await files.init();
 
-await files.write('/video.mp4', chunks); // any Iterable or AsyncIterable of Uint8Array
-for await (const chunk of files.read('/video.mp4', { start: 10_000_000, length: 65_536 })) {
+await files.write("/video.mp4", chunks); // any Iterable or AsyncIterable of Uint8Array
+for await (const chunk of files.read("/video.mp4", { start: 10_000_000, length: 65_536 })) {
   // only the block holding this range is fetched and inflated
 }
 ```
@@ -96,8 +96,8 @@ for await (const chunk of files.read('/video.mp4', { start: 10_000_000, length: 
 ### Inside a Durable Object
 
 ```typescript
-import { newDoSqliteDb } from '@statewalker/db-sqlite-do';
-import { SqliteFilesApi } from '@statewalker/webrun-files-sqlite';
+import { newDoSqliteDb } from "@statewalker/db-sqlite-do";
+import { SqliteFilesApi } from "@statewalker/webrun-files-sqlite";
 
 const files = new SqliteFilesApi(newDoSqliteDb(this.ctx.storage));
 await files.init();
@@ -130,21 +130,21 @@ prefix of others. Nothing is visible until the content is complete.
 ### A portable archive with `SqlarFilesApi`
 
 ```typescript
-import { newNodeSqliteDb } from '@statewalker/db-sqlite-node';
-import * as pako from 'pako';
-import { readText, writeText } from '@statewalker/webrun-files';
-import { pakoCodec, SqlarFilesApi } from '@statewalker/webrun-files-sqlite';
+import { newNodeSqliteDb } from "@statewalker/db-sqlite-node";
+import * as pako from "pako";
+import { readText, writeText } from "@statewalker/webrun-files";
+import { pakoCodec, SqlarFilesApi } from "@statewalker/webrun-files-sqlite";
 
-const files = new SqlarFilesApi(await newNodeSqliteDb({ path: 'site.sqlar' }), {
+const files = new SqlarFilesApi(await newNodeSqliteDb({ path: "site.sqlar" }), {
   codec: pakoCodec(pako, { level: 9 }),
 });
 await files.init(); // creates the sqlar table if missing
 
-await writeText(files, '/docs/index.md', '# Hello');
-console.log(await readText(files, '/docs/index.md'));
+await writeText(files, "/docs/index.md", "# Hello");
+console.log(await readText(files, "/docs/index.md"));
 
-await files.symlink('/latest.md', './docs/index.md');
-await files.readlink('/latest.md'); // "./docs/index.md"
+await files.symlink("/latest.md", "./docs/index.md");
+await files.readlink("/latest.md"); // "./docs/index.md"
 ```
 
 ## Internals
@@ -233,12 +233,12 @@ above the longest pause a source may take. `sweep` never runs on its own.
 
 ### How `SqlarFilesApi` stores entries
 
-| Entry | `name` | `sz` | `data` |
-| --- | --- | --- | --- |
-| File | `docs/index.md` (no leading slash) | byte length | plaintext, or deflated when strictly shorter |
-| Empty file | | `0` | zero-length blob |
-| Directory | | `0` | `NULL` |
-| Symlink | | `-1` | target as text |
+| Entry      | `name`                             | `sz`        | `data`                                       |
+| ---------- | ---------------------------------- | ----------- | -------------------------------------------- |
+| File       | `docs/index.md` (no leading slash) | byte length | plaintext, or deflated when strictly shorter |
+| Empty file |                                    | `0`         | zero-length blob                             |
+| Directory  |                                    | `0`         | `NULL`                                       |
+| Symlink    |                                    | `-1`        | target as text                               |
 
 `mtime` is stored in seconds; `lastModified` reports milliseconds. Inputs shorter than `minSize`
 (64 bytes by default) are stored without trying to compress. All codecs read and write the same

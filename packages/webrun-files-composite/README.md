@@ -91,11 +91,9 @@ const safe = new GuardedFilesApi(visible, [
 ```ts
 import { CompositeFilesApi } from "@statewalker/webrun-files-composite";
 
-const fs = new CompositeFilesApi(rootFs)
-  .mount("/docs", docsFs)
-  .mount("/cache", memFs);
+const fs = new CompositeFilesApi(rootFs).mount("/docs", docsFs).mount("/cache", memFs);
 
-await fs.write("/readme.txt", [encoder.encode("Hello")]);  // → rootFs:/readme.txt
+await fs.write("/readme.txt", [encoder.encode("Hello")]); // → rootFs:/readme.txt
 await fs.write("/docs/guide.md", [encoder.encode("# Guide")]); // → docsFs:/guide.md
 await fs.write("/cache/tmp.dat", [encoder.encode("temp")]); // → memFs:/tmp.dat
 ```
@@ -103,11 +101,10 @@ await fs.write("/cache/tmp.dat", [encoder.encode("temp")]); // → memFs:/tmp.da
 ### Remap to a sub-directory of the backend
 
 ```ts
-const fs = new CompositeFilesApi(rootFs, "/projects")
-  .mount("/docs", s3Fs, "/documentation");
+const fs = new CompositeFilesApi(rootFs, "/projects").mount("/docs", s3Fs, "/documentation");
 
-await fs.write("/readme.md", data);     // → rootFs:/projects/readme.md
-await fs.write("/docs/api.md", data);   // → s3Fs:/documentation/api.md
+await fs.write("/readme.md", data); // → rootFs:/projects/readme.md
+await fs.write("/docs/api.md", data); // → s3Fs:/documentation/api.md
 ```
 
 ### Hide paths
@@ -122,17 +119,14 @@ import {
 
 // Prefix-based
 const visible = new FilteredFilesApi(rawFs, newPathFilter("/.git", "/node_modules"));
-await visible.exists("/.git");          // false (even if it exists in rawFs)
-await visible.write("/.git/HEAD", x);   // throws "Path is hidden: /.git/HEAD"
+await visible.exists("/.git"); // false (even if it exists in rawFs)
+await visible.write("/.git/HEAD", x); // throws "Path is hidden: /.git/HEAD"
 
 // Regexp-based: hide every dotfile and every *.log file
 const noLogs = new FilteredFilesApi(rawFs, newRegexpPathFilter(/\/\.[^/]+$/, /\.log$/));
 
 // Glob-based: hide every .log anywhere, plus the entire .git tree
-const noJunk = new FilteredFilesApi(
-  rawFs,
-  newGlobPathFilter("**/*.log", "/.git", "/.git/**"),
-);
+const noJunk = new FilteredFilesApi(rawFs, newGlobPathFilter("**/*.log", "/.git", "/.git/**"));
 ```
 
 - `newPathFilter(...prefixes)` hides any path equal to one of the given
@@ -213,12 +207,12 @@ const fs = new CompositeFilesApi(nodeFiles).mount("/cache", memFiles);
 
 if (fs.createExclusive) {
   await fs.createExclusive("/repo/.git/index.lock", [lockBytes]); // nodeFiles: O_EXCL
-  await fs.createExclusive("/cache/job.lock", [lockBytes]);       // memFiles: in-instance
+  await fs.createExclusive("/cache/job.lock", [lockBytes]); // memFiles: in-instance
 }
 
 fs.mount("/remote", httpFiles); // a backend without createExclusive...
-fs.createExclusive;             // ...hides it: undefined
-"createExclusive" in fs;        // false
+fs.createExclusive; // ...hides it: undefined
+"createExclusive" in fs; // false
 ```
 
 `CompositeFilesApi` has `createExclusive` only while every backend, the root and each mount,
@@ -257,7 +251,7 @@ the writable layer of `cow` could not also exclude what the base and the whiteou
 
 The decorators implement `FilesApi`, so any of them can wrap any other in
 any order. The diagram above is the typical stack but not the only valid
-one (e.g. you can put a `FilteredFilesApi` *behind* a mount to scope its
+one (e.g. you can put a `FilteredFilesApi` _behind_ a mount to scope its
 filter to that mount only).
 
 ### CompositeFilesApi — path resolution
@@ -282,18 +276,18 @@ filter to that mount only).
 
 ### GuardedFilesApi — effective operation matrix
 
-| API method   | Operations checked                                  |
-| ------------ | --------------------------------------------------- |
-| `read`       | `read`                                              |
-| `write`      | `write`                                             |
+| API method        | Operations checked                             |
+| ----------------- | ---------------------------------------------- |
+| `read`            | `read`                                         |
+| `write`           | `write`                                        |
 | `createExclusive` | `write`                                        |
-| `mkdir`      | `mkdir`                                             |
-| `remove`     | `remove`                                            |
-| `list`       | `list` on the path AND on each directory entry      |
-| `stats`      | `list`                                              |
-| `exists`     | `read`                                              |
-| `move(s, t)` | `move`+`read` on `s`; `move`+`write` on `t`         |
-| `copy(s, t)` | `copy`+`read` on `s`; `copy`+`write` on `t`         |
+| `mkdir`           | `mkdir`                                        |
+| `remove`          | `remove`                                       |
+| `list`            | `list` on the path AND on each directory entry |
+| `stats`           | `list`                                         |
+| `exists`          | `read`                                         |
+| `move(s, t)`      | `move`+`read` on `s`; `move`+`write` on `t`    |
+| `copy(s, t)`      | `copy`+`read` on `s`; `copy`+`write` on `t`    |
 
 This expansion makes `read`/`write`-scoped guards apply naturally to
 `move`/`copy` as well, so callers don't need to repeat the same prefix in
@@ -301,13 +295,13 @@ multiple operation lists.
 
 ### FilteredFilesApi — silent vs loud failures
 
-| Hidden path on call | Behaviour                |
-| ------------------- | ------------------------ |
-| `read` / `list`     | empty iterable           |
-| `stats`             | `undefined`              |
-| `exists`            | `false`                  |
-| `remove`            | `false`                  |
-| `move` / `copy`     | `false` (no side effect) |
+| Hidden path on call                   | Behaviour                                               |
+| ------------------------------------- | ------------------------------------------------------- |
+| `read` / `list`                       | empty iterable                                          |
+| `stats`                               | `undefined`                                             |
+| `exists`                              | `false`                                                 |
+| `remove`                              | `false`                                                 |
+| `move` / `copy`                       | `false` (no side effect)                                |
 | `write` / `mkdir` / `createExclusive` | throws `"Path is hidden"` (silent drop would lose data) |
 
 ### What it refuses, and what is not atomic

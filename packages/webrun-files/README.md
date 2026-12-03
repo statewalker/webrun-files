@@ -31,17 +31,24 @@ runtime-specific imports and runs in browsers, workers and Node.js.
 interface FilesApi {
   read(path: string, options?: ReadOptions): AsyncIterable<Uint8Array>; // missing path: yields nothing
   write(path: string, content: Iterable<Uint8Array> | AsyncIterable<Uint8Array>): Promise<void>; // creates parents
-  mkdir(path: string): Promise<void>;                                     // creates parents
-  list(path: string, options?: ListOptions): AsyncIterable<FileInfo>;     // in path order
+  mkdir(path: string): Promise<void>; // creates parents
+  list(path: string, options?: ListOptions): AsyncIterable<FileInfo>; // in path order
   stats(path: string): Promise<FileStats | undefined>;
   exists(path: string): Promise<boolean>;
-  remove(path: string): Promise<boolean>;                                 // recursive
+  remove(path: string): Promise<boolean>; // recursive
   move(source: string, target: string): Promise<boolean>;
-  copy(source: string, target: string): Promise<boolean>;                 // recursive
+  copy(source: string, target: string): Promise<boolean>; // recursive
 }
 
-interface ReadOptions { start?: number; length?: number; signal?: AbortSignal }
-interface ListOptions { recursive?: boolean; after?: string }
+interface ReadOptions {
+  start?: number;
+  length?: number;
+  signal?: AbortSignal;
+}
+interface ListOptions {
+  recursive?: boolean;
+  after?: string;
+}
 ```
 
 ## Examples
@@ -49,18 +56,18 @@ interface ListOptions { recursive?: boolean; after?: string }
 ### Read and write whole files
 
 ```typescript
-import { MemFilesApi } from '@statewalker/webrun-files-mem';
-import { readFile, readText, tryReadText, writeText } from '@statewalker/webrun-files';
+import { MemFilesApi } from "@statewalker/webrun-files-mem";
+import { readFile, readText, tryReadText, writeText } from "@statewalker/webrun-files";
 
 const files = new MemFilesApi();
-await writeText(files, '/documents/notes.txt', 'Remember to water the plants');
+await writeText(files, "/documents/notes.txt", "Remember to water the plants");
 
-const bytes = await readFile(files, '/documents/notes.txt'); // Uint8Array
-const text = await readText(files, '/documents/notes.txt');  // UTF-8 string
-const maybe = await tryReadText(files, '/optional.txt');     // undefined when missing
+const bytes = await readFile(files, "/documents/notes.txt"); // Uint8Array
+const text = await readText(files, "/documents/notes.txt"); // UTF-8 string
+const maybe = await tryReadText(files, "/optional.txt"); // undefined when missing
 
 // Binary content goes straight to write(), as chunks
-await files.write('/data.bin', [new Uint8Array([1, 2, 3, 4])]);
+await files.write("/data.bin", [new Uint8Array([1, 2, 3, 4])]);
 ```
 
 `readFile` and `readText` return an empty result for a missing path; `tryReadFile` and
@@ -69,35 +76,35 @@ await files.write('/data.bin', [new Uint8Array([1, 2, 3, 4])]);
 ### Random access
 
 ```typescript
-import { readAt, readRange } from '@statewalker/webrun-files';
+import { readAt, readRange } from "@statewalker/webrun-files";
 
-const chunk = await readRange(files, '/large.bin', 1000, 500); // 500 bytes from position 1000
+const chunk = await readRange(files, "/large.bin", 1000, 500); // 500 bytes from position 1000
 
 // Like fs.read: (files, path, buffer, bufferOffset, length, position) -> bytes read
 const buffer = new Uint8Array(100);
-const bytesRead = await readAt(files, '/data.bin', buffer, 0, 100, 500);
+const bytesRead = await readAt(files, "/data.bin", buffer, 0, 100, 500);
 ```
 
 ### Metadata: narrow on `kind`
 
 ```typescript
-const info = await files.stats('/photo.jpg');
-if (info?.kind === 'file') {
+const info = await files.stats("/photo.jpg");
+if (info?.kind === "file") {
   console.log(info.size, new Date(info.lastModified)); // both always present
-} else if (info?.kind === 'directory') {
-  console.log('a directory');                           // nothing else to report
+} else if (info?.kind === "directory") {
+  console.log("a directory"); // nothing else to report
 }
 ```
 
 ### List a directory in pages
 
 ```typescript
-import type { FileInfo } from '@statewalker/webrun-files';
+import type { FileInfo } from "@statewalker/webrun-files";
 
 let after: string | undefined;
 for (;;) {
   const page: FileInfo[] = [];
-  for await (const entry of files.list('/data', { recursive: true, after })) {
+  for await (const entry of files.list("/data", { recursive: true, after })) {
     page.push(entry);
     if (page.length === 256) break;
   }
@@ -110,15 +117,15 @@ for (;;) {
 ### Take a lock: create a file only if it is absent
 
 ```typescript
-const lock = '/repo/.git/index.lock';
-if (!files.createExclusive) throw new Error('this storage cannot hold a lock');
+const lock = "/repo/.git/index.lock";
+if (!files.createExclusive) throw new Error("this storage cannot hold a lock");
 
 if (!(await files.createExclusive(lock, [new TextEncoder().encode(String(Date.now()))]))) {
-  throw new Error('index.lock exists: another writer holds the lock');
+  throw new Error("index.lock exists: another writer holds the lock");
 }
 try {
-  await files.write('/repo/.git/index.new', newIndex);
-  await files.move('/repo/.git/index.new', '/repo/.git/index');
+  await files.write("/repo/.git/index.new", newIndex);
+  await files.move("/repo/.git/index.new", "/repo/.git/index");
 } finally {
   await files.remove(lock);
 }
@@ -139,14 +146,14 @@ The method is optional, because not every storage can create atomically. Feature
 above and decide what to do without it: refuse, or fall back to check-then-write where a single
 writer is guaranteed anyway. How far the exclusion reaches is the implementation's:
 
-| Package | Mechanism | Excludes |
-| --- | --- | --- |
-| `webrun-files-mem` | synchronous check and reservation | callers sharing the instance |
-| `webrun-files-node` | `open(path, "wx")` (`O_CREAT \| O_EXCL`) | every process on the filesystem |
-| `webrun-files-browser` | Web Lock around check and create | every tab and worker of the origin |
-| `webrun-files-sqlite` | `INSERT ... ON CONFLICT DO NOTHING` | every connection to the database |
-| `webrun-files-s3` | `PutObject` with `If-None-Match: *` | every client of the bucket |
-| `webrun-files-composite` | the owning backend's method | as far as that backend's does |
+| Package                  | Mechanism                                | Excludes                           |
+| ------------------------ | ---------------------------------------- | ---------------------------------- |
+| `webrun-files-mem`       | synchronous check and reservation        | callers sharing the instance       |
+| `webrun-files-node`      | `open(path, "wx")` (`O_CREAT \| O_EXCL`) | every process on the filesystem    |
+| `webrun-files-browser`   | Web Lock around check and create         | every tab and worker of the origin |
+| `webrun-files-sqlite`    | `INSERT ... ON CONFLICT DO NOTHING`      | every connection to the database   |
+| `webrun-files-s3`        | `PutObject` with `If-None-Match: *`      | every client of the bucket         |
+| `webrun-files-composite` | the owning backend's method              | as far as that backend's does      |
 
 `webrun-files-http` and `webrun-files-rpc` do not offer it yet: neither protocol has a
 conditional create.
@@ -154,8 +161,8 @@ conditional create.
 ### Replace a file atomically: write a temporary, then `move` it
 
 ```typescript
-await files.write('/repo/.git/index.lock', newIndex);
-await files.move('/repo/.git/index.lock', '/repo/.git/index'); // replaces the old index
+await files.write("/repo/.git/index.lock", newIndex);
+await files.move("/repo/.git/index.lock", "/repo/.git/index"); // replaces the old index
 ```
 
 `move(source, target)` replaces an existing file at the target and creates the target's parent
@@ -169,17 +176,17 @@ move onto directories.
 Where the storage allows it, the move is atomic: readers see the old file or the new one, never
 a missing or partial target, and a failed move changes nothing.
 
-| Package | Mechanism | Atomic |
-| --- | --- | --- |
-| `webrun-files-node` | `fs.rename` | yes |
-| `webrun-files-mem` | one synchronous re-keying of the entries | yes |
-| `webrun-files-sqlite` | one transaction renaming rows by prefix | yes |
-| `webrun-files-browser` | native `FileSystemHandle.move()` (Chromium, OPFS) | yes |
-| `webrun-files-browser` | copy, then delete, without native `move()` | no |
-| `webrun-files-s3` | `CopyObject`, then `DeleteObject` | no |
-| `webrun-files-composite` | the backend's `move` within a mount; copy, then delete, across mounts | as the backend; no across mounts |
-| `webrun-files-composite` `cow` | copy into the writable layer, then remove or hide the source | no |
-| `webrun-files-http`, `webrun-files-rpc` | the server's backend | as the server's backend |
+| Package                                 | Mechanism                                                             | Atomic                           |
+| --------------------------------------- | --------------------------------------------------------------------- | -------------------------------- |
+| `webrun-files-node`                     | `fs.rename`                                                           | yes                              |
+| `webrun-files-mem`                      | one synchronous re-keying of the entries                              | yes                              |
+| `webrun-files-sqlite`                   | one transaction renaming rows by prefix                               | yes                              |
+| `webrun-files-browser`                  | native `FileSystemHandle.move()` (Chromium, OPFS)                     | yes                              |
+| `webrun-files-browser`                  | copy, then delete, without native `move()`                            | no                               |
+| `webrun-files-s3`                       | `CopyObject`, then `DeleteObject`                                     | no                               |
+| `webrun-files-composite`                | the backend's `move` within a mount; copy, then delete, across mounts | as the backend; no across mounts |
+| `webrun-files-composite` `cow`          | copy into the writable layer, then remove or hide the source          | no                               |
+| `webrun-files-http`, `webrun-files-rpc` | the server's backend                                                  | as the server's backend          |
 
 A copy-then-delete move that copied but cannot remove its source retries the removal once, then
 throws a `MoveIncompleteError` (exported here, with `source` and `target`): the target already
@@ -190,26 +197,26 @@ a server-side `MoveIncompleteError` as one.
 ### Paths
 
 ```typescript
-import { basename, dirname, extname, joinPath, normalizePath } from '@statewalker/webrun-files';
+import { basename, dirname, extname, joinPath, normalizePath } from "@statewalker/webrun-files";
 
-normalizePath('//foo/./bar//baz/');  // '/foo/bar/baz'
-joinPath('/foo', 'bar', 'baz.txt');  // '/foo/bar/baz.txt'
-dirname('/foo/bar/baz.txt');         // '/foo/bar'
-basename('/foo/bar/baz.txt');        // 'baz.txt'
-basename('/foo/bar/baz.txt', '.txt'); // 'baz'
-extname('/foo/bar/baz.txt');         // '.txt'
+normalizePath("//foo/./bar//baz/"); // '/foo/bar/baz'
+joinPath("/foo", "bar", "baz.txt"); // '/foo/bar/baz.txt'
+dirname("/foo/bar/baz.txt"); // '/foo/bar'
+basename("/foo/bar/baz.txt"); // 'baz.txt'
+basename("/foo/bar/baz.txt", ".txt"); // 'baz'
+extname("/foo/bar/baz.txt"); // '.txt'
 ```
 
 ### Listing helpers for backend authors
 
 ```typescript
-import { comparePaths, listInPathOrder, mergeInPathOrder } from '@statewalker/webrun-files';
+import { comparePaths, listInPathOrder, mergeInPathOrder } from "@statewalker/webrun-files";
 
 comparePaths(a, b); // the listing order: negative, zero or positive
 
 // children(dir) returns one directory's direct entries, in any order. The generator reads a
 // directory only when the listing reaches it, and skips any subtree that sorts at or before `after`.
-listInPathOrder('/', children, { recursive: true, after });
+listInPathOrder("/", children, { recursive: true, after });
 
 // Merge listings that are each already ordered; the first stream wins a shared path.
 mergeInPathOrder([streamA, streamB]);
@@ -220,17 +227,17 @@ mergeInPathOrder([streamA, streamB]);
 ```typescript
 import type {
   FilesApi,
-  FileStats,           // FileEntryStats | DirectoryEntryStats
-  FileEntryStats,      // { kind: "file"; size: number; lastModified: number }
+  FileStats, // FileEntryStats | DirectoryEntryStats
+  FileEntryStats, // { kind: "file"; size: number; lastModified: number }
   DirectoryEntryStats, // { kind: "directory" }
-  FileInfo,            // FileEntryInfo | DirectoryEntryInfo
-  FileEntryInfo,       // FileEntryStats & FileEntryLocation
-  DirectoryEntryInfo,  // DirectoryEntryStats & FileEntryLocation
-  FileEntryLocation,   // { name: string; path: string }
-  FileKind,            // "file" | "directory"
+  FileInfo, // FileEntryInfo | DirectoryEntryInfo
+  FileEntryInfo, // FileEntryStats & FileEntryLocation
+  DirectoryEntryInfo, // DirectoryEntryStats & FileEntryLocation
+  FileEntryLocation, // { name: string; path: string }
+  FileKind, // "file" | "directory"
   ReadOptions,
   ListOptions,
-} from '@statewalker/webrun-files';
+} from "@statewalker/webrun-files";
 ```
 
 ## Internals
@@ -243,8 +250,12 @@ implementation that knows a directory's time drops it, so callers cannot come to
 that one backend has and the next lacks. A zero-byte file is the file variant with `size: 0`:
 
 ```typescript
-if (info.size) { /* WRONG: treats an empty file as having no size */ }
-if (info.kind === 'file') { /* RIGHT: info.size may be 0 */ }
+if (info.size) {
+  /* WRONG: treats an empty file as having no size */
+}
+if (info.kind === "file") {
+  /* RIGHT: info.size may be 0 */
+}
 ```
 
 ### Why listings have one global order

@@ -22,9 +22,9 @@ One entry point, `@statewalker/webrun-files-node`: ESM (`dist/esm/index.js`), Co
 `node:fs/promises`).
 
 ```typescript
-import { NodeFilesApi, type NodeFilesApiOptions } from '@statewalker/webrun-files-node';
+import { NodeFilesApi, type NodeFilesApiOptions } from "@statewalker/webrun-files-node";
 
-const files = new NodeFilesApi({ rootDir: '/var/app/data' }); // rootDir defaults to process.cwd()
+const files = new NodeFilesApi({ rootDir: "/var/app/data" }); // rootDir defaults to process.cwd()
 ```
 
 ```
@@ -38,23 +38,23 @@ real path:    /var/app/data/users/alice.json
 ### Read, write, list
 
 ```typescript
-import { NodeFilesApi } from '@statewalker/webrun-files-node';
-import { readText, writeText } from '@statewalker/webrun-files';
+import { NodeFilesApi } from "@statewalker/webrun-files-node";
+import { readText, writeText } from "@statewalker/webrun-files";
 
-const files = new NodeFilesApi({ rootDir: '/var/app/data' });
+const files = new NodeFilesApi({ rootDir: "/var/app/data" });
 
-await writeText(files, '/deep/nested/config.json', '{"debug": true}'); // parents are created
-console.log(await readText(files, '/deep/nested/config.json'));
+await writeText(files, "/deep/nested/config.json", '{"debug": true}'); // parents are created
+console.log(await readText(files, "/deep/nested/config.json"));
 
-for await (const entry of files.list('/', { recursive: true })) {
-  console.log(entry.path, entry.kind, entry.kind === 'file' ? entry.size : '');
+for await (const entry of files.list("/", { recursive: true })) {
+  console.log(entry.path, entry.kind, entry.kind === "file" ? entry.size : "");
 }
 ```
 
 ### Stream a range
 
 ```typescript
-for await (const chunk of files.read('/large-file.bin', { start: 1000, length: 500 })) {
+for await (const chunk of files.read("/large-file.bin", { start: 1000, length: 500 })) {
   // bytes 1000-1499, in chunks of at most 8 KiB
 }
 ```
@@ -63,11 +63,11 @@ for await (const chunk of files.read('/large-file.bin', { start: 1000, length: 5
 
 ```typescript
 const content = [new TextEncoder().encode(`${process.pid}\n`)];
-if (await files.createExclusive('/repo/.git/index.lock', content)) {
+if (await files.createExclusive("/repo/.git/index.lock", content)) {
   try {
     // ... only this process gets here until the lock is removed
   } finally {
-    await files.remove('/repo/.git/index.lock');
+    await files.remove("/repo/.git/index.lock");
   }
 } else {
   // another process holds the lock
@@ -82,12 +82,12 @@ including a symbolic link, dangling or not, makes it return `false`.
 ### A temporary directory per test
 
 ```typescript
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { NodeFilesApi } from '@statewalker/webrun-files-node';
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { NodeFilesApi } from "@statewalker/webrun-files-node";
 
-const rootDir = await mkdtemp(join(tmpdir(), 'test-'));
+const rootDir = await mkdtemp(join(tmpdir(), "test-"));
 const files = new NodeFilesApi({ rootDir });
 try {
   // ...
@@ -100,15 +100,15 @@ try {
 
 ### How each call maps to `fs`
 
-| Call | Implementation |
-| --- | --- |
-| `read` | `fs.open` + positioned `handle.read` in 8 KiB buffers, only the requested range |
-| `write` | `fs.mkdir(parent, { recursive: true })`, then streams the chunks (batched to 64 KiB) into a temporary `.webrun-tmp-<random>` beside the file and renames it over the file |
+| Call              | Implementation                                                                                                                                                                                                               |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `read`            | `fs.open` + positioned `handle.read` in 8 KiB buffers, only the requested range                                                                                                                                              |
+| `write`           | `fs.mkdir(parent, { recursive: true })`, then streams the chunks (batched to 64 KiB) into a temporary `.webrun-tmp-<random>` beside the file and renames it over the file                                                    |
 | `createExclusive` | `fs.mkdir(parent, { recursive: true })`, then `fs.open(path, "wx")`; `EEXIST` returns `false`, otherwise the chunks are streamed (batched to 64 KiB) straight into the new file, which is unlinked again if the source fails |
-| `list` | `fs.readdir` + `fs.stat` per entry, walked through `listInPathOrder` |
-| `move` | `fs.rename` after creating the target's parent: atomic, replaces an existing file or (for a directory) an empty directory |
-| `copy` | `fs.cp(..., { recursive: true })` |
-| `remove` | `fs.rm(..., { recursive: true, force: true })` for a directory, `fs.unlink` for a file |
+| `list`            | `fs.readdir` + `fs.stat` per entry, walked through `listInPathOrder`                                                                                                                                                         |
+| `move`            | `fs.rename` after creating the target's parent: atomic, replaces an existing file or (for a directory) an empty directory                                                                                                    |
+| `copy`            | `fs.cp(..., { recursive: true })`                                                                                                                                                                                            |
+| `remove`          | `fs.rm(..., { recursive: true, force: true })` for a directory, `fs.unlink` for a file                                                                                                                                       |
 
 ### Why listings stat every entry
 

@@ -28,10 +28,10 @@ runs.
 
 ```typescript
 interface S3FilesApiOptions {
-  client: S3Client;            // a configured client
+  client: S3Client; // a configured client
   bucket: string;
-  prefix?: string;             // key prefix acting as the root; leading/trailing "/" are stripped
-  multipartPartSize?: number;  // bytes per multipart part, default 5 MiB (the S3 minimum)
+  prefix?: string; // key prefix acting as the root; leading/trailing "/" are stripped
+  multipartPartSize?: number; // bytes per multipart part, default 5 MiB (the S3 minimum)
 }
 ```
 
@@ -40,22 +40,22 @@ interface S3FilesApiOptions {
 ### AWS
 
 ```typescript
-import { S3Client } from '@aws-sdk/client-s3';
-import { S3FilesApi } from '@statewalker/webrun-files-s3';
-import { readText, writeText } from '@statewalker/webrun-files';
+import { S3Client } from "@aws-sdk/client-s3";
+import { S3FilesApi } from "@statewalker/webrun-files-s3";
+import { readText, writeText } from "@statewalker/webrun-files";
 
 // Credentials come from the environment or the IAM role
 const files = new S3FilesApi({
-  client: new S3Client({ region: 'us-east-1' }),
-  bucket: 'my-bucket',
-  prefix: 'my-app/data',
+  client: new S3Client({ region: "us-east-1" }),
+  bucket: "my-bucket",
+  prefix: "my-app/data",
 });
 
-await writeText(files, '/docs/hello.txt', 'Hello, S3!'); // key: my-app/data/docs/hello.txt
-console.log(await readText(files, '/docs/hello.txt'));
+await writeText(files, "/docs/hello.txt", "Hello, S3!"); // key: my-app/data/docs/hello.txt
+console.log(await readText(files, "/docs/hello.txt"));
 
-for await (const entry of files.list('/docs')) {
-  console.log(entry.name, entry.kind, entry.kind === 'file' ? entry.size : '');
+for await (const entry of files.list("/docs")) {
+  console.log(entry.name, entry.kind, entry.kind === "file" ? entry.size : "");
 }
 ```
 
@@ -64,21 +64,21 @@ for await (const entry of files.list('/docs')) {
 ```typescript
 const files = new S3FilesApi({
   client: new S3Client({
-    endpoint: 'http://localhost:9000',
-    region: 'us-east-1',
-    credentials: { accessKeyId: 'minioadmin', secretAccessKey: 'minioadmin' },
+    endpoint: "http://localhost:9000",
+    region: "us-east-1",
+    credentials: { accessKeyId: "minioadmin", secretAccessKey: "minioadmin" },
     forcePathStyle: true, // MinIO, RustFS and most self-hosted servers need path-style URLs
   }),
-  bucket: 'my-bucket',
+  bucket: "my-bucket",
 });
 ```
 
 ### Stream a large upload and a range read
 
 ```typescript
-await files.write('/data/large.bin', generateChunks()); // AsyncIterable<Uint8Array>
+await files.write("/data/large.bin", generateChunks()); // AsyncIterable<Uint8Array>
 
-for await (const chunk of files.read('/data/large.bin', { start: 1000, length: 500 })) {
+for await (const chunk of files.read("/data/large.bin", { start: 1000, length: 500 })) {
   // bytes 1000-1499, fetched with a Range header
 }
 ```
@@ -105,16 +105,16 @@ the header gives no exclusion at all: check yours before relying on it.
 path "/docs/file.txt" + prefix "my-app/data"  ->  key "my-app/data/docs/file.txt"
 ```
 
-| Call | S3 requests |
-| --- | --- |
-| `read` | `GetObject`, with `Range: bytes=start-end` when `start`/`length` are given; streams the body |
-| `write` | under 5 MiB: one `PutObject`; otherwise `CreateMultipartUpload` + one `UploadPart` per `multipartPartSize` + `CompleteMultipartUpload`; `AbortMultipartUpload` on any error |
+| Call              | S3 requests                                                                                                                                                                                                                                                                                     |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `read`            | `GetObject`, with `Range: bytes=start-end` when `start`/`length` are given; streams the body                                                                                                                                                                                                    |
+| `write`           | under 5 MiB: one `PutObject`; otherwise `CreateMultipartUpload` + one `UploadPart` per `multipartPartSize` + `CompleteMultipartUpload`; `AbortMultipartUpload` on any error                                                                                                                     |
 | `createExclusive` | a `stats` check (any object or prefix at the path returns `false`), then as `write`, with `If-None-Match: *` on the final `PutObject` or `CompleteMultipartUpload`; `412` returns `false`, a `409 ConditionalRequestConflict` (another conditional write in flight) is retried up to four times |
-| `mkdir` | `PutObject` of an empty `dir/` marker key |
-| `list` | `ListObjectsV2` with `Delimiter: "/"` (or none when recursive), `StartAfter` for `after` |
-| `copy` | `CopyObject` per object, server-side |
-| `move` | `copy`, then `remove` |
-| `remove` | `DeleteObject` per key under the path |
+| `mkdir`           | `PutObject` of an empty `dir/` marker key                                                                                                                                                                                                                                                       |
+| `list`            | `ListObjectsV2` with `Delimiter: "/"` (or none when recursive), `StartAfter` for `after`                                                                                                                                                                                                        |
+| `copy`            | `CopyObject` per object, server-side                                                                                                                                                                                                                                                            |
+| `move`            | `copy`, then `remove`                                                                                                                                                                                                                                                                           |
+| `remove`          | `DeleteObject` per key under the path                                                                                                                                                                                                                                                           |
 
 A write buffers at most one part, so memory stays at about `multipartPartSize` whatever the file
 size.

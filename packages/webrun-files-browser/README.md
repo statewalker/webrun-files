@@ -24,62 +24,72 @@ One entry point, `@statewalker/webrun-files-browser`: ESM (`dist/esm/index.js`),
 (`dist/cjs/index.cjs`), types (`dist/index.d.ts`); sources in `src/`. Browsers with the File
 System Access API; requires a secure context (HTTPS or localhost).
 
-| Export | What it gives |
-| --- | --- |
+| Export                                            | What it gives                                                                                                              |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `new BrowserFilesApi({ rootHandle, lockScope? })` | A `FilesApi` over any `FileSystemDirectoryHandle`; `lockScope` names a directory outside OPFS in `createExclusive`'s locks |
-| `openBrowserFilesApi(options?)` | Reuses a stored handle or shows `showDirectoryPicker()`, checks permission and accessibility |
-| `getOPFSFilesApi()` | A `BrowserFilesApi` over `navigator.storage.getDirectory()` |
-| `verifyPermission(handle, readWrite = false)` | Queries, then requests, `read` or `readwrite` permission |
-| `isHandlerAccessible(handle)` | Whether the handle still points at something readable |
+| `openBrowserFilesApi(options?)`                   | Reuses a stored handle or shows `showDirectoryPicker()`, checks permission and accessibility                               |
+| `getOPFSFilesApi()`                               | A `BrowserFilesApi` over `navigator.storage.getDirectory()`                                                                |
+| `verifyPermission(handle, readWrite = false)`     | Queries, then requests, `read` or `readwrite` permission                                                                   |
+| `isHandlerAccessible(handle)`                     | Whether the handle still points at something readable                                                                      |
 
 `OpenBrowserFilesApiOptions`:
 
-| Option | Default | |
-| --- | --- | --- |
-| `handlerKey` | `"root-dir"` | Key under which the handle is stored |
-| `readwrite` | `true` | Request read-write (`true`) or read-only access |
-| `get(key)` | returns `undefined` | Load a stored handle |
-| `set(key, handle)` | no-op | Store a newly picked handle |
-| `del(key)` | no-op | Forget a handle that is no longer accessible |
+| Option             | Default             |                                                 |
+| ------------------ | ------------------- | ----------------------------------------------- |
+| `handlerKey`       | `"root-dir"`        | Key under which the handle is stored            |
+| `readwrite`        | `true`              | Request read-write (`true`) or read-only access |
+| `get(key)`         | returns `undefined` | Load a stored handle                            |
+| `set(key, handle)` | no-op               | Store a newly picked handle                     |
+| `del(key)`         | no-op               | Forget a handle that is no longer accessible    |
 
 ## Examples
 
 ### A user-picked directory
 
 ```typescript
-import { openBrowserFilesApi } from '@statewalker/webrun-files-browser';
-import { readText, writeText } from '@statewalker/webrun-files';
+import { openBrowserFilesApi } from "@statewalker/webrun-files-browser";
+import { readText, writeText } from "@statewalker/webrun-files";
 
 // Call from a click handler: showDirectoryPicker() needs a user gesture
 const files = await openBrowserFilesApi();
 
-await writeText(files, '/notes/hello.txt', 'Hello, World!');
-console.log(await readText(files, '/notes/hello.txt'));
+await writeText(files, "/notes/hello.txt", "Hello, World!");
+console.log(await readText(files, "/notes/hello.txt"));
 ```
 
 ### Remember the directory across sessions
 
 ```typescript
-import { openBrowserFilesApi } from '@statewalker/webrun-files-browser';
-import { del, get, set } from 'idb-keyval';
+import { openBrowserFilesApi } from "@statewalker/webrun-files-browser";
+import { del, get, set } from "idb-keyval";
 
-const files = await openBrowserFilesApi({ handlerKey: 'my-project-dir', readwrite: true, get, set, del });
+const files = await openBrowserFilesApi({
+  handlerKey: "my-project-dir",
+  readwrite: true,
+  get,
+  set,
+  del,
+});
 ```
 
 ### OPFS, no prompt
 
 ```typescript
-import { getOPFSFilesApi } from '@statewalker/webrun-files-browser';
-import { writeText } from '@statewalker/webrun-files';
+import { getOPFSFilesApi } from "@statewalker/webrun-files-browser";
+import { writeText } from "@statewalker/webrun-files";
 
 const files = await getOPFSFilesApi();
-await writeText(files, '/data/config.json', '{"theme": "dark"}');
+await writeText(files, "/data/config.json", '{"theme": "dark"}');
 ```
 
 ### Any handle (drag and drop, IndexedDB)
 
 ```typescript
-import { BrowserFilesApi, isHandlerAccessible, verifyPermission } from '@statewalker/webrun-files-browser';
+import {
+  BrowserFilesApi,
+  isHandlerAccessible,
+  verifyPermission,
+} from "@statewalker/webrun-files-browser";
 
 if ((await verifyPermission(handle, true)) && (await isHandlerAccessible(handle))) {
   const files = new BrowserFilesApi({ rootHandle: handle });
@@ -91,11 +101,11 @@ if ((await verifyPermission(handle, true)) && (await isHandlerAccessible(handle)
 ```typescript
 const files = await getOPFSFilesApi();
 
-if (await files.createExclusive('/repo/.git/index.lock', [new TextEncoder().encode('locked')])) {
+if (await files.createExclusive("/repo/.git/index.lock", [new TextEncoder().encode("locked")])) {
   try {
     // ... no other tab or worker of this origin gets here meanwhile
   } finally {
-    await files.remove('/repo/.git/index.lock');
+    await files.remove("/repo/.git/index.lock");
   }
 }
 ```
@@ -115,16 +125,16 @@ very object share; two tabs that each obtained the handle exclude each other onl
 existence check, which can race. Give both the same `lockScope` (it is ignored under OPFS):
 
 ```typescript
-const files = new BrowserFilesApi({ rootHandle: handle, lockScope: 'project:my-repo' });
+const files = new BrowserFilesApi({ rootHandle: handle, lockScope: "project:my-repo" });
 ```
 
 ### Testing in Node.js
 
 ```typescript
-import { getOriginPrivateDirectory } from 'native-file-system-adapter';
+import { getOriginPrivateDirectory } from "native-file-system-adapter";
 // @ts-expect-error - no type declarations
-import * as driver from 'native-file-system-adapter/src/adapters/memory.js';
-import { BrowserFilesApi } from '@statewalker/webrun-files-browser';
+import * as driver from "native-file-system-adapter/src/adapters/memory.js";
+import { BrowserFilesApi } from "@statewalker/webrun-files-browser";
 
 const files = new BrowserFilesApi({ rootHandle: await getOriginPrivateDirectory(driver) });
 ```
