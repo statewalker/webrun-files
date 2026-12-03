@@ -1,5 +1,13 @@
 # @statewalker/webrun-files
 
+## 0.12.1
+
+### Patch Changes
+
+- Release of the changes since the last published version:
+  
+  - files changed: README.md
+
 ## 0.12.0
 
 ### Minor Changes

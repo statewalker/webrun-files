@@ -1,5 +1,15 @@
 # @statewalker/webrun-files-sqlite
 
+## 0.13.2
+
+### Patch Changes
+
+- Release of the changes since the last published version:
+  
+  - files changed: README.md, dist/cjs/index.cjs, dist/esm/index.js
+- Updated dependencies
+  - @statewalker/webrun-files@0.12.1
+
 ## 0.13.1
 
 ### Patch Changes

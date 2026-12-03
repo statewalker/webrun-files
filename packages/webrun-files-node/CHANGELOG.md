@@ -1,5 +1,15 @@
 # @statewalker/webrun-files-node
 
+## 0.12.1
+
+### Patch Changes
+
+- Release of the changes since the last published version:
+  
+  - files changed: README.md, dist/cjs/index.cjs
+- Updated dependencies
+  - @statewalker/webrun-files@0.12.1
+
 ## 0.12.0
 
 ### Minor Changes
