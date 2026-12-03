@@ -52,7 +52,7 @@ jobs:
   #
   # A trusted publisher can only be added to a package that exists, so a package's first
   # version is published by hand, with the maintainer's 2FA, before the version pull request
-  # that releases it merges; `pack` or `publish` then skips it.
+  # that releases it merges; `pack` or `publish` then skips it, and `releases` tags it.
 
   # Writes the changesets nobody wrote by hand (statewalker/statewalker-ci's
   # scripts/release-changesets.mjs: a patch for every package whose packed files or published

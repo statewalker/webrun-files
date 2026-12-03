@@ -13,7 +13,9 @@ Packages are published to npm from CI with changesets. Nobody runs `changeset ve
    `CHANGELOG.md` entries.
 4. Merging that pull request packs every public package whose version is not on npm yet. The
    `publish` job then publishes the tarballs at once, with provenance, and creates a GitHub release
-   per package. Nobody approves it: merging the version pull request is the release.
+   per package; the `releases` job creates one for each version already on npm that has none (a
+   first version published by hand, below). Nobody approves it: merging the version pull request
+   is the release.
 
 The job opens that pull request with the `statewalker-release` GitHub App's token, not
 `GITHUB_TOKEN`, so the checks run on it like on any pull request: GitHub does not run CI on what
