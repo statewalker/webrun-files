@@ -23,7 +23,7 @@ One entry point, `@statewalker/webrun-files-mem`: ESM (`dist/esm/index.js`), Com
 workers, Node.js.
 
 ```typescript
-import { MemFilesApi, type MemFilesApiOptions } from '@statewalker/webrun-files-mem';
+import { MemFilesApi, type MemFilesApiOptions } from "@statewalker/webrun-files-mem";
 
 const files = new MemFilesApi(); // or new MemFilesApi({ initialFiles: { ... } })
 ```
@@ -36,16 +36,16 @@ mapped to content. Strings are encoded as UTF-8; parent directories are created.
 ### Write, read, list
 
 ```typescript
-import { MemFilesApi } from '@statewalker/webrun-files-mem';
-import { readText, writeText } from '@statewalker/webrun-files';
+import { MemFilesApi } from "@statewalker/webrun-files-mem";
+import { readText, writeText } from "@statewalker/webrun-files";
 
 const files = new MemFilesApi();
-await writeText(files, '/config.json', '{"debug": true}');
-console.log(await readText(files, '/config.json')); // {"debug": true}
+await writeText(files, "/config.json", '{"debug": true}');
+console.log(await readText(files, "/config.json")); // {"debug": true}
 
-for await (const entry of files.list('/')) {
-  if (entry.kind === 'file') console.log(entry.name, entry.size, entry.lastModified);
-  else console.log(entry.name, 'directory'); // directories carry no size or time
+for await (const entry of files.list("/")) {
+  if (entry.kind === "file") console.log(entry.name, entry.size, entry.lastModified);
+  else console.log(entry.name, "directory"); // directories carry no size or time
 }
 ```
 
@@ -54,9 +54,9 @@ for await (const entry of files.list('/')) {
 ```typescript
 const files = new MemFilesApi({
   initialFiles: {
-    '/config.json': '{"theme": "dark"}',
-    '/data/users.json': '[{"id": 1, "name": "Alice"}]',
-    '/data/binary.bin': new Uint8Array([0x00, 0x01, 0x02, 0x03]),
+    "/config.json": '{"theme": "dark"}',
+    "/data/users.json": '[{"id": 1, "name": "Alice"}]',
+    "/data/binary.bin": new Uint8Array([0x00, 0x01, 0x02, 0x03]),
   },
 });
 ```
@@ -65,8 +65,8 @@ const files = new MemFilesApi({
 
 ```typescript
 const results = await Promise.all([
-  files.createExclusive('/index.lock', [new TextEncoder().encode('a')]),
-  files.createExclusive('/index.lock', [new TextEncoder().encode('b')]),
+  files.createExclusive("/index.lock", [new TextEncoder().encode("a")]),
+  files.createExclusive("/index.lock", [new TextEncoder().encode("b")]),
 ]);
 console.log(results); // [true, false]: exactly one call wins
 ```
@@ -79,18 +79,18 @@ against this.
 ### A fresh file system per test
 
 ```typescript
-import { beforeEach, expect, it } from 'vitest';
-import { MemFilesApi } from '@statewalker/webrun-files-mem';
-import { readText, writeText } from '@statewalker/webrun-files';
+import { beforeEach, expect, it } from "vitest";
+import { MemFilesApi } from "@statewalker/webrun-files-mem";
+import { readText, writeText } from "@statewalker/webrun-files";
 
 let files: MemFilesApi;
 beforeEach(() => {
-  files = new MemFilesApi({ initialFiles: { '/config.json': '{"version": 1}' } });
+  files = new MemFilesApi({ initialFiles: { "/config.json": '{"version": 1}' } });
 });
 
-it('updates the config', async () => {
-  await writeText(files, '/config.json', '{"version": 2}');
-  expect(JSON.parse(await readText(files, '/config.json')).version).toBe(2);
+it("updates the config", async () => {
+  await writeText(files, "/config.json", '{"version": 2}');
+  expect(JSON.parse(await readText(files, "/config.json")).version).toBe(2);
 });
 ```
 

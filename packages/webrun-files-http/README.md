@@ -35,34 +35,34 @@ Exports: `newServerStub`, `newClientStub`, and the types `ServerStubOptions`, `C
 
 ### `newServerStub(options)`
 
-| Option | Default | |
-| --- | --- | --- |
-| `fs` | (required) | The file system served, or `(req) => FilesApi` to choose one per request (per user, per tenant, wrapped in a guard). |
-| `basePath` | `"/"` | URL path prefix the handler is mounted at. |
-| `onRequest(req)` | - | Runs first; a returned `Response` ends the request without touching any file system (auth, CORS preflight). |
-| `onResponse(req, res)` | - | Runs on every response, errors included (headers, CORS). |
-| `staging` | a `MemFilesApi` | Where chunked-upload parts wait until completion. |
-| `minPartSize` | 5 MiB | Smallest part accepted, except the last. |
-| `maxPartSize` | 64 MiB | Largest part accepted (`413` beyond). |
-| `maxParts` | 10 000 | Most parts per upload. |
-| `maxPageSize` | 256 | Largest listing page. |
-| `methods` | both | `{ http, post }`: which verb forms are served. |
+| Option                 | Default         |                                                                                                                      |
+| ---------------------- | --------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `fs`                   | (required)      | The file system served, or `(req) => FilesApi` to choose one per request (per user, per tenant, wrapped in a guard). |
+| `basePath`             | `"/"`           | URL path prefix the handler is mounted at.                                                                           |
+| `onRequest(req)`       | -               | Runs first; a returned `Response` ends the request without touching any file system (auth, CORS preflight).          |
+| `onResponse(req, res)` | -               | Runs on every response, errors included (headers, CORS).                                                             |
+| `staging`              | a `MemFilesApi` | Where chunked-upload parts wait until completion.                                                                    |
+| `minPartSize`          | 5 MiB           | Smallest part accepted, except the last.                                                                             |
+| `maxPartSize`          | 64 MiB          | Largest part accepted (`413` beyond).                                                                                |
+| `maxParts`             | 10 000          | Most parts per upload.                                                                                               |
+| `maxPageSize`          | 256             | Largest listing page.                                                                                                |
+| `methods`              | both            | `{ http, post }`: which verb forms are served.                                                                       |
 
 The returned handler also has `sweepUploads({ olderThan })`, which deletes abandoned uploads
 (metadata and parts) older than `olderThan` milliseconds. Call it on a schedule.
 
 ### `newClientStub(options)` (async)
 
-| Option | Default | |
-| --- | --- | --- |
-| `baseUrl` | (required) | Where the server stub is mounted. |
-| `setHeaders(req)` | - | Adjust every request (auth, signing). |
-| `fetch` | `globalThis.fetch` | Any `(Request) => Promise<Response>`, including a server stub. |
-| `methods` | `"http"` | `"http"` sends `MKCOL`/`COPY`/`MOVE`/`DELETE`; `"post"` sends `POST ?op=...` for proxies that block unusual verbs. |
-| `upload` | `"auto"` | `"stream"`, `"chunked"`, or `"auto"`: streaming in Node, Deno and Bun, chunked everywhere else. |
-| `partSize` | the server's `minPartSize` | Part size for chunked uploads. |
-| `pageSize` | the server's `maxPageSize` | Listing page size. |
-| `retries` | 2 | Retries of a failed listing page or upload part. |
+| Option            | Default                    |                                                                                                                    |
+| ----------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `baseUrl`         | (required)                 | Where the server stub is mounted.                                                                                  |
+| `setHeaders(req)` | -                          | Adjust every request (auth, signing).                                                                              |
+| `fetch`           | `globalThis.fetch`         | Any `(Request) => Promise<Response>`, including a server stub.                                                     |
+| `methods`         | `"http"`                   | `"http"` sends `MKCOL`/`COPY`/`MOVE`/`DELETE`; `"post"` sends `POST ?op=...` for proxies that block unusual verbs. |
+| `upload`          | `"auto"`                   | `"stream"`, `"chunked"`, or `"auto"`: streaming in Node, Deno and Bun, chunked everywhere else.                    |
+| `partSize`        | the server's `minPartSize` | Part size for chunked uploads.                                                                                     |
+| `pageSize`        | the server's `maxPageSize` | Listing page size.                                                                                                 |
+| `retries`         | 2                          | Retries of a failed listing page or upload part.                                                                   |
 
 `newClientStub` is async because it first reads the server's capabilities, so part and page sizes
 agree with the server.
@@ -72,43 +72,43 @@ agree with the server.
 ### Serve a directory with Hono and a bearer token
 
 ```typescript
-import { Hono } from 'hono';
-import { serve } from '@hono/node-server';
-import { NodeFilesApi } from '@statewalker/webrun-files-node';
-import { newServerStub } from '@statewalker/webrun-files-http';
+import { Hono } from "hono";
+import { serve } from "@hono/node-server";
+import { NodeFilesApi } from "@statewalker/webrun-files-node";
+import { newServerStub } from "@statewalker/webrun-files-http";
 
 const files = newServerStub({
-  fs: new NodeFilesApi({ rootDir: '/var/app/data' }),
-  basePath: '/api/files',
+  fs: new NodeFilesApi({ rootDir: "/var/app/data" }),
+  basePath: "/api/files",
   onRequest: (req) =>
-    req.headers.get('Authorization') === `Bearer ${process.env.TOKEN}`
+    req.headers.get("Authorization") === `Bearer ${process.env.TOKEN}`
       ? undefined // continue
-      : new Response('Unauthorized', { status: 401 }),
+      : new Response("Unauthorized", { status: 401 }),
 });
 
 const app = new Hono();
-app.all('/api/files', (c) => files(c.req.raw));
-app.all('/api/files/*', (c) => files(c.req.raw));
+app.all("/api/files", (c) => files(c.req.raw));
+app.all("/api/files/*", (c) => files(c.req.raw));
 serve({ fetch: app.fetch, port: 8080 });
 ```
 
 ### Use it from a client
 
 ```typescript
-import { writeText } from '@statewalker/webrun-files';
-import { newClientStub } from '@statewalker/webrun-files-http';
+import { writeText } from "@statewalker/webrun-files";
+import { newClientStub } from "@statewalker/webrun-files-http";
 
 const files = await newClientStub({
-  baseUrl: 'https://example.com/api/files',
+  baseUrl: "https://example.com/api/files",
   setHeaders: (req) => {
     const headers = new Headers(req.headers);
-    headers.set('Authorization', `Bearer ${token}`);
-    return new Request(req, { headers, duplex: 'half' } as RequestInit);
+    headers.set("Authorization", `Bearer ${token}`);
+    return new Request(req, { headers, duplex: "half" } as RequestInit);
   },
 });
 
-await writeText(files, '/notes/today.md', '# Today');
-for await (const entry of files.list('/notes', { recursive: true })) console.log(entry.path);
+await writeText(files, "/notes/today.md", "# Today");
+for await (const entry of files.list("/notes", { recursive: true })) console.log(entry.path);
 ```
 
 A `setHeaders` that rebuilds the request must pass `duplex: "half"` when the body is a stream.
@@ -116,10 +116,10 @@ A `setHeaders` that rebuilds the request must pass `duplex: "half"` when the bod
 ### Both ends in one process
 
 ```typescript
-import { MemFilesApi } from '@statewalker/webrun-files-mem';
+import { MemFilesApi } from "@statewalker/webrun-files-mem";
 
 const server = newServerStub({ fs: new MemFilesApi() });
-const files = await newClientStub({ baseUrl: 'http://local/', fetch: server });
+const files = await newClientStub({ baseUrl: "http://local/", fetch: server });
 ```
 
 No network is involved; the same `Request` and `Response` objects cross between the two. Useful for
@@ -131,17 +131,17 @@ tests, a Service Worker, or a worker that owns the storage.
 
 A `FilesApi` path maps to `{baseUrl}/{segment}/...`, every segment `encodeURIComponent`-ed.
 
-| Call | Request | Answer |
-| --- | --- | --- |
-| capabilities | `GET {base}/?capabilities` | `{ version, minPartSize, maxPartSize, maxParts, maxPageSize, methods }` |
-| `read` | `GET {path}`, `Range: bytes=s-e` for `start`/`length` | `200`/`206`, streamed; `404` (missing or a directory) and `416` read as empty |
-| `stats`, `exists` | `HEAD {path}` | `X-File-Kind`; files add `X-File-Size`, `X-Last-Modified-Ms`; `404` -> `undefined` |
-| `write` (stream) | `PUT {path}` with a streamed body | `204` |
-| `write` (chunked) | `POST {path}?uploads` -> `{ uploadId }`; `PUT {path}?upload={id}&part={n}`; `POST {path}?upload={id}&complete={count}`; `DELETE {path}?upload={id}` to abort | `201`, `204` |
-| `mkdir` | `MKCOL {path}` or `POST {path}?op=mkdir` | `204` |
-| `copy`, `move` | `COPY`/`MOVE {path}` + `Destination: {target URL}`, or `POST {path}?op=copy\|move&to={target path}` | `204`; `404` -> `false` |
-| `remove` | `DELETE {path}` or `POST {path}?op=remove` | `204`; `404` -> `false` |
-| `list` | `GET {path}?list&recursive=1&after={path}&limit={n}` | `{ items, next? }` |
+| Call              | Request                                                                                                                                                      | Answer                                                                             |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| capabilities      | `GET {base}/?capabilities`                                                                                                                                   | `{ version, minPartSize, maxPartSize, maxParts, maxPageSize, methods }`            |
+| `read`            | `GET {path}`, `Range: bytes=s-e` for `start`/`length`                                                                                                        | `200`/`206`, streamed; `404` (missing or a directory) and `416` read as empty      |
+| `stats`, `exists` | `HEAD {path}`                                                                                                                                                | `X-File-Kind`; files add `X-File-Size`, `X-Last-Modified-Ms`; `404` -> `undefined` |
+| `write` (stream)  | `PUT {path}` with a streamed body                                                                                                                            | `204`                                                                              |
+| `write` (chunked) | `POST {path}?uploads` -> `{ uploadId }`; `PUT {path}?upload={id}&part={n}`; `POST {path}?upload={id}&complete={count}`; `DELETE {path}?upload={id}` to abort | `201`, `204`                                                                       |
+| `mkdir`           | `MKCOL {path}` or `POST {path}?op=mkdir`                                                                                                                     | `204`                                                                              |
+| `copy`, `move`    | `COPY`/`MOVE {path}` + `Destination: {target URL}`, or `POST {path}?op=copy\|move&to={target path}`                                                          | `204`; `404` -> `false`                                                            |
+| `remove`          | `DELETE {path}` or `POST {path}?op=remove`                                                                                                                   | `204`; `404` -> `false`                                                            |
+| `list`            | `GET {path}?list&recursive=1&after={path}&limit={n}`                                                                                                         | `{ items, next? }`                                                                 |
 
 Errors come back as `{ "error": { "name", "message" } }` with a `4xx`/`5xx` status, including
 errors the served file system throws. The client rethrows them with the same name and message.

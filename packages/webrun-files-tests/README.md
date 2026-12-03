@@ -23,13 +23,13 @@ it after changing a suite.
 Call a suite factory at the top level of a test file with a name and a factory that returns a fresh
 `{ api, cleanup? }`:
 
-| Export | Registers |
-| --- | --- |
-| `createFilesApiTests(name, factory)` | 87 tests: the interface contract, including the three suites below |
-| `createFileStatsConformanceTests(name, factory)` | 12 tests of the `FileStats` union |
-| `createListOrderTests(name, factory)` | 8 tests of listing order and `after` |
-| `createCreateExclusiveTests(name, factory)` | 10 tests of `createExclusive`, each skipped when the API lacks it |
-| `createBigFilesApiTests(name, factory, options?)` | 11 tests on one big (256 MiB by default) streamed file |
+| Export                                            | Registers                                                          |
+| ------------------------------------------------- | ------------------------------------------------------------------ |
+| `createFilesApiTests(name, factory)`              | 87 tests: the interface contract, including the three suites below |
+| `createFileStatsConformanceTests(name, factory)`  | 12 tests of the `FileStats` union                                  |
+| `createListOrderTests(name, factory)`             | 8 tests of listing order and `after`                               |
+| `createCreateExclusiveTests(name, factory)`       | 10 tests of `createExclusive`, each skipped when the API lacks it  |
+| `createBigFilesApiTests(name, factory, options?)` | 11 tests on one big (256 MiB by default) streamed file             |
 
 ## What each suite checks
 
@@ -55,20 +55,20 @@ registers 87 tests: 57 covering every `FilesApi` method, plus the 12 of
 `createFileStatsConformanceTests`, the 8 of `createListOrderTests` and the 10 of
 `createCreateExclusiveTests` (all below), which it always includes.
 
-| Category | Tests | What's covered |
-|----------|-------|----------------|
-| write() and read() | 9 | Small text, empty files, multiple chunks, async iterables, overwrite, nested dirs, binary/null bytes, a 1 MB file, Unicode |
-| read() with options | 6 | Start position, length, ranges, length 0, start beyond the file, length clamped to the file |
-| stats() | 5 | File stats, directory stats, non-existent paths, size after overwrite, root directory |
-| exists() | 4 | Existing files/directories, non-existent paths, after removal |
-| list() | 7 | Direct children, no duplicates, kind and path, recursive listing, non-existent directory, a file path, the root |
-| remove() | 4 | Files, directories (recursive), non-existent paths, siblings untouched |
-| copy() | 4 | Files, directories (recursive), non-existent source, overwrite |
-| move() | 3 | Files, directories, non-existent source |
-| mkdir() | 3 | Single directory, nested directories, idempotency |
-| Path handling | 6 | Double slashes, missing leading slash, trailing slashes, dot segments, special characters, long paths |
-| Concurrent operations | 3 | Parallel writes, reads and listings |
-| Error handling | 3 | Reading, removing and `stats()` on non-existent paths |
+| Category              | Tests | What's covered                                                                                                             |
+| --------------------- | ----- | -------------------------------------------------------------------------------------------------------------------------- |
+| write() and read()    | 9     | Small text, empty files, multiple chunks, async iterables, overwrite, nested dirs, binary/null bytes, a 1 MB file, Unicode |
+| read() with options   | 6     | Start position, length, ranges, length 0, start beyond the file, length clamped to the file                                |
+| stats()               | 5     | File stats, directory stats, non-existent paths, size after overwrite, root directory                                      |
+| exists()              | 4     | Existing files/directories, non-existent paths, after removal                                                              |
+| list()                | 7     | Direct children, no duplicates, kind and path, recursive listing, non-existent directory, a file path, the root            |
+| remove()              | 4     | Files, directories (recursive), non-existent paths, siblings untouched                                                     |
+| copy()                | 4     | Files, directories (recursive), non-existent source, overwrite                                                             |
+| move()                | 3     | Files, directories, non-existent source                                                                                    |
+| mkdir()               | 3     | Single directory, nested directories, idempotency                                                                          |
+| Path handling         | 6     | Double slashes, missing leading slash, trailing slashes, dot segments, special characters, long paths                      |
+| Concurrent operations | 3     | Parallel writes, reads and listings                                                                                        |
+| Error handling        | 3     | Reading, removing and `stats()` on non-existent paths                                                                      |
 
 ### `createListOrderTests` — listing order and `after`
 
@@ -93,7 +93,9 @@ The 8 tests check:
 
 ```typescript
 const results = await Promise.all(
-  Array.from({ length: 10 }, (_, i) => api.createExclusive('/race/index.lock', slowly(`writer ${i}`))),
+  Array.from({ length: 10 }, (_, i) =>
+    api.createExclusive("/race/index.lock", slowly(`writer ${i}`)),
+  ),
 );
 // exactly one `true`, and the file holds that writer's content
 ```

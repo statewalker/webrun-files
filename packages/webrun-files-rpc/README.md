@@ -11,6 +11,7 @@ A `FilesApi` (from `@statewalker/webrun-files`) over any RPC, with streamed read
 
 Content moves as **chunks keyed by `(streamId, chunkId)`**. Both sides keep chunks by their key
 and wait for the ones still on their way:
+
 - the server answers `readChunk(streamId, k)` once chunk `k` exists;
 - it writes chunk `k` once chunks `0..k-1` are written, whatever order they arrived in.
 
@@ -20,6 +21,7 @@ twice, and every byte still lands in order.
 ## Why it exists
 
 A `FilesApi` streams: `read()` yields chunks and `write()` takes them. An RPC usually doesn't:
+
 - Durable Object RPC carries a `ReadableStream` only on workerd; other Workers-compatible runtimes
   refuse it ("RPC streams cannot cross isolate boundaries").
 - JSON and message-based transports have no streams at all.
@@ -29,6 +31,7 @@ This package solves it for everything else: a stream becomes a sequence of ordin
 carrying one chunk, and any transport that can make a call can carry a file of any size.
 
 Keys make the calls safe on real transports:
+
 - **Pipelining:** several `readChunk` or `writeChunk` calls may be in flight; the answers are put
   back in order by `chunkId`.
 - **Reordering:** a chunk that arrives early is kept until the ones before it are written.
@@ -58,6 +61,7 @@ One entry point: ESM (`dist/esm/index.js`), CommonJS (`dist/cjs/index.cjs`), typ
 used for its types only.
 
 Exports:
+
 - `newFilesRpcServer`, `newFilesRpcClient`, `FilesRpcClient`;
 - `FilesRpcError` and `errorCode`;
 - types `FilesRpc`, `FilesRpcServer`, `FilesRpcServerOptions`, `FilesRpcClientOptions`,
@@ -66,23 +70,24 @@ Exports:
 
 ### `newFilesRpcServer(options)`
 
-| Option | Default | |
-|---|---|---|
-| `fs` | (required) | The `FilesApi` served. |
-| `chunkSize` | 256 KiB | Largest chunk a read answers. |
-| `readAhead` | 4 | Chunks produced ahead, counting from the highest one asked. |
-| `retain` | 16 | A delivered chunk is dropped once the reader asked for one `retain` chunks past it (until then it can be asked again). |
-| `window` | 64 | A read request may name a chunk at most `window` past the lowest chunk not yet delivered (`INVALID` beyond): what one stream makes the server pull and hold stays within `window + readAhead` chunks. |
-| `writeWindow` | 16 | Chunks of a write kept ahead of the next one to write; a chunk beyond it waits (backpressure), one beyond two windows is refused. |
-| `maxChunkSize` | 4 MiB | Largest chunk a write takes. |
-| `idleTimeout` | 2 min | A stream not used for this long is dropped (a read closed, a write aborted). |
-| `maxStreams` | 256 | Open streams at most (`TOO_MANY_STREAMS` beyond). |
-| `maxPageSize` | 256 | Largest listing page. |
-| `maxRequests` | 1024 | Answers of metadata calls kept by `requestId` (oldest dropped beyond). |
-| `sweepInterval` | none | Sweep idle streams every this many ms. Without it, opening a stream sweeps; a server that stops receiving opens needs this (or calls to `sweep()`). |
-| `now` | `Date.now` | The clock (tests). |
+| Option          | Default    |                                                                                                                                                                                                       |
+| --------------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fs`            | (required) | The `FilesApi` served.                                                                                                                                                                                |
+| `chunkSize`     | 256 KiB    | Largest chunk a read answers.                                                                                                                                                                         |
+| `readAhead`     | 4          | Chunks produced ahead, counting from the highest one asked.                                                                                                                                           |
+| `retain`        | 16         | A delivered chunk is dropped once the reader asked for one `retain` chunks past it (until then it can be asked again).                                                                                |
+| `window`        | 64         | A read request may name a chunk at most `window` past the lowest chunk not yet delivered (`INVALID` beyond): what one stream makes the server pull and hold stays within `window + readAhead` chunks. |
+| `writeWindow`   | 16         | Chunks of a write kept ahead of the next one to write; a chunk beyond it waits (backpressure), one beyond two windows is refused.                                                                     |
+| `maxChunkSize`  | 4 MiB      | Largest chunk a write takes.                                                                                                                                                                          |
+| `idleTimeout`   | 2 min      | A stream not used for this long is dropped (a read closed, a write aborted).                                                                                                                          |
+| `maxStreams`    | 256        | Open streams at most (`TOO_MANY_STREAMS` beyond).                                                                                                                                                     |
+| `maxPageSize`   | 256        | Largest listing page.                                                                                                                                                                                 |
+| `maxRequests`   | 1024       | Answers of metadata calls kept by `requestId` (oldest dropped beyond).                                                                                                                                |
+| `sweepInterval` | none       | Sweep idle streams every this many ms. Without it, opening a stream sweeps; a server that stops receiving opens needs this (or calls to `sweep()`).                                                   |
+| `now`           | `Date.now` | The clock (tests).                                                                                                                                                                                    |
 
 The server is a `FilesRpc` plus:
+
 - `sweep()`: drops idle streams and returns how many (opening a stream also sweeps);
 - `openStreams()`: how many streams are open;
 - `close()`: ends every stream and stops the sweep timer. It doesn't wait for the FilesApi's
@@ -90,13 +95,13 @@ The server is a `FilesRpc` plus:
 
 ### `newFilesRpcClient(options)`
 
-| Option | Default | |
-|---|---|---|
-| `rpc` | (required) | The server's methods, through any transport. |
-| `chunkSize` | 256 KiB | Bytes per chunk written (at most the server's `maxChunkSize`). |
-| `readAhead` | 4 | `readChunk` calls in flight while reading (below the server's `window`). |
-| `writeAhead` | 4 | `writeChunk` calls not yet answered while writing. |
-| `pageSize` | 256 | Listing page size. |
+| Option       | Default    |                                                                          |
+| ------------ | ---------- | ------------------------------------------------------------------------ |
+| `rpc`        | (required) | The server's methods, through any transport.                             |
+| `chunkSize`  | 256 KiB    | Bytes per chunk written (at most the server's `maxChunkSize`).           |
+| `readAhead`  | 4          | `readChunk` calls in flight while reading (below the server's `window`). |
+| `writeAhead` | 4          | `writeChunk` calls not yet answered while writing.                       |
+| `pageSize`   | 256        | Listing page size.                                                       |
 
 Besides the `FilesApi` methods, the client has `append(path, content)`: it adds `content` to the
 end of `path` (creating it if it does not exist), streamed exactly as `write` streams.
@@ -106,18 +111,18 @@ end of `path` (creating it if it does not exist), streamed exactly as `write` st
 Every argument and result is a plain value: strings, numbers, booleans, plain objects and
 `Uint8Array`.
 
-| Call | Answer |
-|---|---|
-| `openRead(path, {start?, length?, streamId?})` | `{streamId}`; a file that does not exist reads as nothing |
-| `readChunk(streamId, chunkId)` | `{data, done}` once chunk `chunkId` exists; past the end `{data: empty, done: true}` |
-| `closeRead(streamId)` | ends the stream (unknown or ended: nothing happens) |
-| `openWrite(path, {streamId?, append?})` | `{streamId}`; the `FilesApi`'s `write` (or, with `append`, the append) starts consuming chunks in order |
-| `writeChunk(streamId, chunkId, data)` | resolves once the chunk is kept (within `writeWindow` of the next to write: at once) |
-| `closeWrite(streamId, chunks)` | resolves once all `chunks` chunks are written |
-| `abortWrite(streamId, reason?)` | cancels the write (unknown or ended: nothing happens) |
-| `list(path, {recursive?, after?, limit?})` | `{entries, more}`; ask again with `after` = the last path |
-| `stats`, `exists` | as the `FilesApi` |
-| `mkdir(path, {requestId?})`, `remove(path, {requestId?})`, `move(source, target, {requestId?})`, `copy(source, target, {requestId?})` | as the `FilesApi`; with a `requestId`, once (a call delivered again gets the first answer) |
+| Call                                                                                                                                  | Answer                                                                                                  |
+| ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `openRead(path, {start?, length?, streamId?})`                                                                                        | `{streamId}`; a file that does not exist reads as nothing                                               |
+| `readChunk(streamId, chunkId)`                                                                                                        | `{data, done}` once chunk `chunkId` exists; past the end `{data: empty, done: true}`                    |
+| `closeRead(streamId)`                                                                                                                 | ends the stream (unknown or ended: nothing happens)                                                     |
+| `openWrite(path, {streamId?, append?})`                                                                                               | `{streamId}`; the `FilesApi`'s `write` (or, with `append`, the append) starts consuming chunks in order |
+| `writeChunk(streamId, chunkId, data)`                                                                                                 | resolves once the chunk is kept (within `writeWindow` of the next to write: at once)                    |
+| `closeWrite(streamId, chunks)`                                                                                                        | resolves once all `chunks` chunks are written                                                           |
+| `abortWrite(streamId, reason?)`                                                                                                       | cancels the write (unknown or ended: nothing happens)                                                   |
+| `list(path, {recursive?, after?, limit?})`                                                                                            | `{entries, more}`; ask again with `after` = the last path                                               |
+| `stats`, `exists`                                                                                                                     | as the `FilesApi`                                                                                       |
+| `mkdir(path, {requestId?})`, `remove(path, {requestId?})`, `move(source, target, {requestId?})`, `copy(source, target, {requestId?})` | as the `FilesApi`; with a `requestId`, once (a call delivered again gets the first answer)              |
 
 `move` is as atomic as the served backend's `move` (node, mem, sqlite: atomic; s3 or a cross-mount
 composite: copy then delete); the protocol adds no guarantee of its own. A `MoveIncompleteError`
@@ -145,31 +150,64 @@ const server = newFilesRpcServer({ fs: new MemFilesApi() });
 const files = newFilesRpcClient({ rpc: server }); // any transport carrying these calls works
 
 await files.write("/notes/today.md", [new TextEncoder().encode("# Today\n")]);
-for await (const chunk of files.read("/notes/today.md")) console.log(new TextDecoder().decode(chunk));
+for await (const chunk of files.read("/notes/today.md"))
+  console.log(new TextDecoder().decode(chunk));
 ```
 
 ### Served by a Durable Object, called through its stub
 
 ```ts
 import { DurableObject } from "cloudflare:workers";
-import { newFilesRpcClient, newFilesRpcServer, type FilesRpcServer } from "@statewalker/webrun-files-rpc";
+import {
+  newFilesRpcClient,
+  newFilesRpcServer,
+  type FilesRpcServer,
+} from "@statewalker/webrun-files-rpc";
 
 export class Files extends DurableObject {
   #files: FilesRpcServer = newFilesRpcServer({ fs: makeFilesApi(this.ctx) }); // any FilesApi
-  openRead(path: string, o?: object) { return this.#files.openRead(path, o); }
-  readChunk(id: string, k: number) { return this.#files.readChunk(id, k); }
-  closeRead(id: string) { return this.#files.closeRead(id); }
-  openWrite(path: string, o?: object) { return this.#files.openWrite(path, o); }
-  writeChunk(id: string, k: number, d: Uint8Array) { return this.#files.writeChunk(id, k, d); }
-  closeWrite(id: string, n: number) { return this.#files.closeWrite(id, n); }
-  abortWrite(id: string, r?: string) { return this.#files.abortWrite(id, r); }
-  list(path: string, o?: object) { return this.#files.list(path, o); }
-  stats(path: string) { return this.#files.stats(path); }
-  exists(path: string) { return this.#files.exists(path); }
-  mkdir(path: string) { return this.#files.mkdir(path); }
-  remove(path: string) { return this.#files.remove(path); }
-  move(a: string, b: string) { return this.#files.move(a, b); }
-  copy(a: string, b: string) { return this.#files.copy(a, b); }
+  openRead(path: string, o?: object) {
+    return this.#files.openRead(path, o);
+  }
+  readChunk(id: string, k: number) {
+    return this.#files.readChunk(id, k);
+  }
+  closeRead(id: string) {
+    return this.#files.closeRead(id);
+  }
+  openWrite(path: string, o?: object) {
+    return this.#files.openWrite(path, o);
+  }
+  writeChunk(id: string, k: number, d: Uint8Array) {
+    return this.#files.writeChunk(id, k, d);
+  }
+  closeWrite(id: string, n: number) {
+    return this.#files.closeWrite(id, n);
+  }
+  abortWrite(id: string, r?: string) {
+    return this.#files.abortWrite(id, r);
+  }
+  list(path: string, o?: object) {
+    return this.#files.list(path, o);
+  }
+  stats(path: string) {
+    return this.#files.stats(path);
+  }
+  exists(path: string) {
+    return this.#files.exists(path);
+  }
+  mkdir(path: string) {
+    return this.#files.mkdir(path);
+  }
+  remove(path: string) {
+    return this.#files.remove(path);
+  }
+  move(a: string, b: string) {
+    return this.#files.move(a, b);
+  }
+  copy(a: string, b: string) {
+    return this.#files.copy(a, b);
+  }
 }
 
 // In a Worker: the stub has the same methods, so it is the client's `rpc`.
@@ -287,15 +325,15 @@ shared suites are imported from `webrun-files-tests`' `dist/`). The protocol tes
 pseudo-random bytes and the transport simulator in `tests/helpers.ts`; byte collection and text
 encoding come from `webrun-files-tests`.
 
-| File | Covers |
-|---|---|
-| `server-read.test.ts` | numbered chunks with `done`, out-of-order and concurrent requests, ranges, missing files, retries, release, bounded read-ahead, closing, failing sources |
-| `server-write.test.ts` | in-order and out-of-order chunks, duplicates, backpressure, `closeWrite` waiting for a gap or refusing a wrong count, empty files, abort, failing writes, byte types |
-| `server-lifecycle.test.ts` | idle expiry, the stream limit, `close()`, unguessable ids, paged listing, metadata |
-| `protocol.test.ts` | caller-chosen keys (opens and `closeWrite` delivered twice, after the end), what is refused, waiting requests failed by a close, error codes across a structured clone, many streams at once, release never dropping an undelivered chunk, metadata calls delivered twice (with a `requestId`: once, the same answer, failures too, kept for `idleTimeout` and `maxRequests`; without: the same end state) |
-| `robustness.test.ts` | the window (huge chunk ids refused at once, bounded pulls), busy streams not swept, writes too far ahead refused, writes waiting for the holder swept, the sweep timer, a failing write's error reaching the client, a late abort not undoing a commit, a source yielding non-bytes, waiters past the count, aborting a hanging read, `close()` not hanging, listing with a FilesApi that ignores `after` |
-| `client.test.ts` | the `FilesApi` round trip, iterables, ranges, pipelining depth, early stop and abort, failing sources, write depth, listing; delayed, reordered and duplicated calls (five seeds) |
-| `append.test.ts` | appends through the FilesApi's own `append` and through the emulation, also on a FilesApi that writes as it goes: existing and missing files, large files, aborts (also after every chunk was sent) and failing sources leaving the file unchanged and no temporary file, a failed write-back keeping the temporary copy, `close()` during the write-back, two appends at once, `stats` not trusted, odd paths and long names, directories refused; over the transport simulator; an open delivered twice |
-| `conformance.test.ts` | the repository's `FilesApi` suite (`webrun-files-tests`) on the client over the server: directly, and through the transport simulator (cloned, reordered, every call delivered twice at random) |
-| `big-files.test.ts` | the repository's big-file suite (64 MiB) on the client over the server, every call structured-cloned |
-| `readme.test.ts` | the examples above |
+| File                       | Covers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `server-read.test.ts`      | numbered chunks with `done`, out-of-order and concurrent requests, ranges, missing files, retries, release, bounded read-ahead, closing, failing sources                                                                                                                                                                                                                                                                                                                                                  |
+| `server-write.test.ts`     | in-order and out-of-order chunks, duplicates, backpressure, `closeWrite` waiting for a gap or refusing a wrong count, empty files, abort, failing writes, byte types                                                                                                                                                                                                                                                                                                                                      |
+| `server-lifecycle.test.ts` | idle expiry, the stream limit, `close()`, unguessable ids, paged listing, metadata                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `protocol.test.ts`         | caller-chosen keys (opens and `closeWrite` delivered twice, after the end), what is refused, waiting requests failed by a close, error codes across a structured clone, many streams at once, release never dropping an undelivered chunk, metadata calls delivered twice (with a `requestId`: once, the same answer, failures too, kept for `idleTimeout` and `maxRequests`; without: the same end state)                                                                                                |
+| `robustness.test.ts`       | the window (huge chunk ids refused at once, bounded pulls), busy streams not swept, writes too far ahead refused, writes waiting for the holder swept, the sweep timer, a failing write's error reaching the client, a late abort not undoing a commit, a source yielding non-bytes, waiters past the count, aborting a hanging read, `close()` not hanging, listing with a FilesApi that ignores `after`                                                                                                 |
+| `client.test.ts`           | the `FilesApi` round trip, iterables, ranges, pipelining depth, early stop and abort, failing sources, write depth, listing; delayed, reordered and duplicated calls (five seeds)                                                                                                                                                                                                                                                                                                                         |
+| `append.test.ts`           | appends through the FilesApi's own `append` and through the emulation, also on a FilesApi that writes as it goes: existing and missing files, large files, aborts (also after every chunk was sent) and failing sources leaving the file unchanged and no temporary file, a failed write-back keeping the temporary copy, `close()` during the write-back, two appends at once, `stats` not trusted, odd paths and long names, directories refused; over the transport simulator; an open delivered twice |
+| `conformance.test.ts`      | the repository's `FilesApi` suite (`webrun-files-tests`) on the client over the server: directly, and through the transport simulator (cloned, reordered, every call delivered twice at random)                                                                                                                                                                                                                                                                                                           |
+| `big-files.test.ts`        | the repository's big-file suite (64 MiB) on the client over the server, every call structured-cloned                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `readme.test.ts`           | the examples above                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |

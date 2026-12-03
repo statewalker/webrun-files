@@ -26,18 +26,18 @@ packages/
   webrun-files-sqlite -> @statewalker/db-api, db-sqlite
 ```
 
-| Package | What it gives | npm |
-| --- | --- | --- |
-| [`@statewalker/webrun-files`](./packages/webrun-files) | The `FilesApi` interface, its types, file and path utilities, listing-order helpers. No backend. | [npm](https://www.npmjs.com/package/@statewalker/webrun-files) |
-| [`@statewalker/webrun-files-mem`](./packages/webrun-files-mem) | In-memory backend. | [npm](https://www.npmjs.com/package/@statewalker/webrun-files-mem) |
-| [`@statewalker/webrun-files-node`](./packages/webrun-files-node) | Node.js backend over `fs/promises`. | [npm](https://www.npmjs.com/package/@statewalker/webrun-files-node) |
-| [`@statewalker/webrun-files-browser`](./packages/webrun-files-browser) | Browser backend over directory handles, including OPFS. | [npm](https://www.npmjs.com/package/@statewalker/webrun-files-browser) |
-| [`@statewalker/webrun-files-s3`](./packages/webrun-files-s3) | Amazon S3 and S3-compatible stores. | [npm](https://www.npmjs.com/package/@statewalker/webrun-files-s3) |
-| [`@statewalker/webrun-files-sqlite`](./packages/webrun-files-sqlite) | Block store and SQLite Archive backends. | [npm](https://www.npmjs.com/package/@statewalker/webrun-files-sqlite) |
-| [`@statewalker/webrun-files-http`](./packages/webrun-files-http) | HTTP server stub and client stub. | [npm](https://www.npmjs.com/package/@statewalker/webrun-files-http) |
-| [`@statewalker/webrun-files-rpc`](./packages/webrun-files-rpc) | FilesApi over any RPC (Durable Object RPC, postMessage, …): server and client, streaming in keyed chunks. | [npm](https://www.npmjs.com/package/@statewalker/webrun-files-rpc) |
-| [`@statewalker/webrun-files-composite`](./packages/webrun-files-composite) | Decorators over any `FilesApi`. | [npm](https://www.npmjs.com/package/@statewalker/webrun-files-composite) |
-| [`@statewalker/webrun-files-tests`](./packages/webrun-files-tests) | Shared test suites. Private. | - |
+| Package                                                                    | What it gives                                                                                             | npm                                                                      |
+| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| [`@statewalker/webrun-files`](./packages/webrun-files)                     | The `FilesApi` interface, its types, file and path utilities, listing-order helpers. No backend.          | [npm](https://www.npmjs.com/package/@statewalker/webrun-files)           |
+| [`@statewalker/webrun-files-mem`](./packages/webrun-files-mem)             | In-memory backend.                                                                                        | [npm](https://www.npmjs.com/package/@statewalker/webrun-files-mem)       |
+| [`@statewalker/webrun-files-node`](./packages/webrun-files-node)           | Node.js backend over `fs/promises`.                                                                       | [npm](https://www.npmjs.com/package/@statewalker/webrun-files-node)      |
+| [`@statewalker/webrun-files-browser`](./packages/webrun-files-browser)     | Browser backend over directory handles, including OPFS.                                                   | [npm](https://www.npmjs.com/package/@statewalker/webrun-files-browser)   |
+| [`@statewalker/webrun-files-s3`](./packages/webrun-files-s3)               | Amazon S3 and S3-compatible stores.                                                                       | [npm](https://www.npmjs.com/package/@statewalker/webrun-files-s3)        |
+| [`@statewalker/webrun-files-sqlite`](./packages/webrun-files-sqlite)       | Block store and SQLite Archive backends.                                                                  | [npm](https://www.npmjs.com/package/@statewalker/webrun-files-sqlite)    |
+| [`@statewalker/webrun-files-http`](./packages/webrun-files-http)           | HTTP server stub and client stub.                                                                         | [npm](https://www.npmjs.com/package/@statewalker/webrun-files-http)      |
+| [`@statewalker/webrun-files-rpc`](./packages/webrun-files-rpc)             | FilesApi over any RPC (Durable Object RPC, postMessage, …): server and client, streaming in keyed chunks. | [npm](https://www.npmjs.com/package/@statewalker/webrun-files-rpc)       |
+| [`@statewalker/webrun-files-composite`](./packages/webrun-files-composite) | Decorators over any `FilesApi`.                                                                           | [npm](https://www.npmjs.com/package/@statewalker/webrun-files-composite) |
+| [`@statewalker/webrun-files-tests`](./packages/webrun-files-tests)         | Shared test suites. Private.                                                                              | -                                                                        |
 
 Every public package ships ESM (`dist/esm`), CommonJS (`dist/cjs`) and type declarations, plus its
 TypeScript sources in `src/`. Each has one entry point (`.`). The repository has no runtime
@@ -78,15 +78,15 @@ dependency on other `@statewalker` packages.
 A minimal consumer:
 
 ```typescript
-import { MemFilesApi } from '@statewalker/webrun-files-mem';
-import { readText, writeText } from '@statewalker/webrun-files';
+import { MemFilesApi } from "@statewalker/webrun-files-mem";
+import { readText, writeText } from "@statewalker/webrun-files";
 
 const files = new MemFilesApi();
-await writeText(files, '/hello.txt', 'Hello, world!');
-console.log(await readText(files, '/hello.txt')); // "Hello, world!"
+await writeText(files, "/hello.txt", "Hello, world!");
+console.log(await readText(files, "/hello.txt")); // "Hello, world!"
 
-for await (const entry of files.list('/')) {
-  console.log(entry.name, entry.kind, entry.kind === 'file' ? entry.size : '');
+for await (const entry of files.list("/")) {
+  console.log(entry.name, entry.kind, entry.kind === "file" ? entry.size : "");
 }
 ```
 
@@ -133,15 +133,15 @@ stubs, the RPC client over its server), which is what keeps the implementations 
 
 ### Commands
 
-| Command | What it runs |
-| --- | --- |
-| `pnpm build` | `pnpm -r run build`: rolldown bundles + `tsc --emitDeclarationOnly` per package |
-| `pnpm test` | `pnpm -r run test` (Vitest) |
-| `pnpm lint` / `pnpm lint:check` | `biome check --write .` / `biome check .` |
-| `pnpm lint:fix`, `pnpm format:fix` | `biome check --write --unsafe .` |
-| `pnpm format` / `pnpm format:check` | `biome format --write .` / `biome format .` |
-| `pnpm typecheck` | `pnpm -r run typecheck` |
-| `pnpm changeset` | add a changeset to your pull request |
+| Command                             | What it runs                                                                    |
+| ----------------------------------- | ------------------------------------------------------------------------------- |
+| `pnpm build`                        | `pnpm -r run build`: rolldown bundles + `tsc --emitDeclarationOnly` per package |
+| `pnpm test`                         | `pnpm -r run test` (Vitest)                                                     |
+| `pnpm lint` / `pnpm lint:check`     | `biome check --write .` / `biome check .`                                       |
+| `pnpm lint:fix`, `pnpm format:fix`  | `biome check --write --unsafe .`                                                |
+| `pnpm format` / `pnpm format:check` | `biome format --write .` / `biome format .`                                     |
+| `pnpm typecheck`                    | `pnpm -r run typecheck`                                                         |
+| `pnpm changeset`                    | add a changeset to your pull request                                            |
 
 ### CI and releases
 
