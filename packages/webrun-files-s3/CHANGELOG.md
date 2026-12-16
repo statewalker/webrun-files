@@ -1,5 +1,13 @@
 # @statewalker/webrun-files-s3
 
+## 0.12.2
+
+### Patch Changes
+
+- Release of the changes since the last published version:
+  
+  - files changed: README.md
+
 ## 0.12.1
 
 ### Patch Changes
