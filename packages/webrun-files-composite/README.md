@@ -16,16 +16,18 @@ ships three decorator classes and three layering helpers:
 - **`readOnly(api)`** — a read-only view: every mutating call (`write`,
   `mkdir`, `remove`, `move`, `copy`) throws `"read-only: <path>"`.
 - **`overlay(top, ...lower)`** — a read-only union of layers: reads resolve
-  top → bottom, `list` merges and dedupes with the upper layer winning, and
-  every mutation throws.
+  top → bottom, `list` merges and dedupes with the upper layer winning, OCI
+  whiteouts in a layer hide content below it, and every mutation throws.
 - **`cow(base, writable, opts?)`** — copy-on-write: all changes go to
-  `writable` and `base` is never mutated; deletions persist as whiteout
-  (`.wh.<name>`) and opaque (`.wh..opq`) marker files, whose names
-  `CowOptions` can change.
+  `writable` and `base` is never mutated; deletions persist as OCI whiteouts
+  (`.wh.<name>`, `.wh..wh..opq`), whose names `CowOptions` can change. See
+  [Deletions: the OCI whiteout encoding](#deletions-the-oci-whiteout-encoding).
 
 `globToRegExp(glob, { extended?, globstar?, flags? })` is exported too, with
 the types `PathFilter`, `FileGuard`, `FileOperation`, `CowOptions` and
-`GlobToRegExpOptions`.
+`GlobToRegExpOptions`. The marker names are exported as `WHITEOUT_PREFIX`,
+`OPAQUE_WHITEOUT` and `LEGACY_OPAQUE_WHITEOUT`, and `LayerStack` resolves a
+path through layers with them.
 
 ## Why it exists
 
@@ -199,6 +201,49 @@ const view = overlay(userFiles, defaultFiles);
 const draft = cow(templateFiles, new MemFilesApi());
 await draft.remove("/obsolete.md"); // recorded as /.wh.obsolete.md in the writable layer
 ```
+
+### Deletions: the OCI whiteout encoding
+
+`overlay` and `cow` record and read deletions exactly as the
+[OCI image spec](https://github.com/opencontainers/image-spec/blob/main/layer.md#whiteouts)
+does, so a `cow` writable layer is an OCI layer over its base, and OCI layers
+stack with `overlay`:
+
+| Marker | Where | Hides, in the layers **below** its own |
+|---|---|---|
+| `.wh.<name>` (empty file) | beside `<name>` | `<name>`, file or directory, and all it holds |
+| `.wh..wh..opq` (empty file) | inside a directory | every child the lower layers have in that directory |
+
+- A marker never hides content in its own layer, and never shows itself:
+  names starting with `.wh.` are reserved, and `list`, `stats`, `exists` and
+  `read` treat them as absent.
+- A non-directory in an upper layer hides whatever the lower layers hold
+  beneath that path.
+- `cow.remove(path)` writes `.wh.<name>` beside the path when the base still
+  shows it, for a file and a directory alike. Writing under, or `mkdir` of, a
+  removed directory lifts that whiteout and writes `.wh..wh..opq` in the
+  directory first, so only the new children show.
+
+```ts
+const view = overlay(
+  layerTwo, // holds /.wh.file1, /a/.wh.file2, /bin/.wh..wh..opq, /file4
+  layerOne, // holds /file1, /a/file2, /bin/tool, /c/file3
+);
+// view lists /a/, /bin/ (empty), /c/file3 and /file4
+```
+
+**Older writable layers.** Before this encoding, `cow` recorded a removed base
+directory as `<dir>/.wh..opq` inside it, which left the directory visible and
+empty. `cow` still reads `.wh..opq` (`LEGACY_OPAQUE_WHITEOUT`) as an opaque
+marker when `CowOptions.opaqueName` is left at its default, so those layers
+keep their meaning; it no longer writes it. `overlay` reads it as OCI does: a
+whiteout of a file named `.opq`.
+
+**Rolling back.** An older `cow` reading a writable layer written by this one
+changes its meaning: it ignores whiteouts on ancestors, so after `remove("/dir")`
+(`/.wh.dir`) it shows the base's `/dir/x` again, and it does not treat
+`.wh..wh..opq` as opaque. To go back, rewrite each `.wh.<dir>` in those layers
+as `<dir>/.wh..opq` (and each `.wh..wh..opq` as `.wh..opq`), or discard them.
 
 ### Exclusive create through a composite
 
