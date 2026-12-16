@@ -285,7 +285,8 @@ for (const driver of DRIVERS) {
     describe("a source that vanishes before copy or move", () => {
       for (const op of ["copy", "move"] as const) {
         it(`${op} returns false and leaves the target intact`, async () => {
-          let armed = true;
+          // Disarmed while newFiles runs init, whose statements run in transactions too.
+          let armed = false;
           const { db, files } = await newFiles({
             ...small,
             spy: {

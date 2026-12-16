@@ -7,7 +7,7 @@ import type {
   ReadOptions,
 } from "@statewalker/webrun-files";
 import { comparePaths, normalizePath } from "@statewalker/webrun-files";
-import { inBusyRetriedTransaction } from "./busy-transaction.js";
+import { inBusyRetriedStatement, inBusyRetriedTransaction } from "./busy-transaction.js";
 import { toBytes } from "./bytes.js";
 import { type Codec, defaultCodec } from "./codec.js";
 
@@ -55,7 +55,7 @@ export class SqlarFilesApi implements FilesApi {
 
   /** Creates the table if it is missing. Await it before any other call. */
   async init(): Promise<void> {
-    await this.#db.query(SCHEMA);
+    await inBusyRetriedStatement(this.#db, SCHEMA);
   }
 
   /** A missing path or a directory yields nothing; a file yields one chunk. */
@@ -103,7 +103,8 @@ export class SqlarFilesApi implements FilesApi {
     const data = await this.#stored(bytes);
     await this.mkdir(parentName(name));
     const below = descendants(name);
-    const rows = await this.#db.query(
+    const rows = await inBusyRetriedStatement(
+      this.#db,
       `INSERT INTO sqlar (name, mode, mtime, sz, data)
        SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM sqlar WHERE ${below.where})
        ON CONFLICT(name) DO NOTHING
@@ -219,7 +220,7 @@ export class SqlarFilesApi implements FilesApi {
       range.params,
     );
     if (found.length === 0) return false;
-    await this.#db.query(`DELETE FROM sqlar WHERE ${range.where}`, range.params);
+    await inBusyRetriedStatement(this.#db, `DELETE FROM sqlar WHERE ${range.where}`, range.params);
     return true;
   }
 
@@ -364,8 +365,10 @@ export class SqlarFilesApi implements FilesApi {
     return rows.length > 0;
   }
 
+  /** Every write outside `move` runs here or through {@link inBusyRetriedStatement}. */
   async #put(name: string, mode: number, sz: number, data: Uint8Array | string | null) {
-    await this.#db.query(
+    await inBusyRetriedStatement(
+      this.#db,
       `INSERT INTO sqlar (name, mode, mtime, sz, data) VALUES (?, ?, ?, ?, ?)
        ON CONFLICT(name) DO UPDATE SET
          mode = excluded.mode, mtime = excluded.mtime, sz = excluded.sz, data = excluded.data`,
