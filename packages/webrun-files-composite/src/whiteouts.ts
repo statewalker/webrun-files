@@ -144,10 +144,8 @@ export class LayerStack {
       const layer = this.layers[i] as FilesApi;
       if ((await layer.stats(d))?.kind !== "directory") continue;
       const whiteouts: string[] = [];
-      let opaque = false;
       for await (const entry of layer.list(d)) {
         if (this.isMarker(entry.name)) {
-          if (this.names.opaqueNames.includes(entry.name)) opaque = true;
           const name = this.hiddenBy(entry.name);
           if (name !== undefined) whiteouts.push(name);
           continue;
@@ -155,7 +153,7 @@ export class LayerStack {
         if (merged.has(entry.name) || hidden.has(entry.name)) continue;
         merged.set(entry.name, entry);
       }
-      if (opaque) break;
+      if (await this.isOpaque(layer, d)) break;
       for (const name of whiteouts) hidden.add(name);
     }
     return [...merged.values()];

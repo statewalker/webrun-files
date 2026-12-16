@@ -151,12 +151,22 @@ class CowFilesApi implements FilesApi {
   async remove(path: string): Promise<boolean> {
     const p = normalizePath(path);
     if (!(await this.stack.locate(p))) return false;
-    if (await this.writable.exists(p)) {
+    if (p === "/") {
+      // Clear the writable root child by child: backends differ on removing "/" itself.
+      const children: string[] = [];
+      for await (const entry of this.writable.list(p)) children.push(entry.path);
+      for (const child of children) await this.writable.remove(child);
+    } else if (await this.writable.exists(p)) {
       await this.writable.remove(p);
     }
     // With the writable entry gone, whatever still shows comes from the base:
     // hide it with a whiteout beside it (OCI's `.wh.<name>`, file or directory).
-    if (p !== "/" && (await this.stack.locate(p))) {
+    // The root has no parent to hold a whiteout: mark it opaque instead.
+    if (p === "/") {
+      if ((await this.stack.children(p)).length > 0) {
+        await this.writable.write(this.opaquePath(p), []);
+      }
+    } else if (await this.stack.locate(p)) {
       await this.writable.write(this.whiteoutPath(p), []);
     }
     return true;

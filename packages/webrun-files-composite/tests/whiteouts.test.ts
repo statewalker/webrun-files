@@ -240,6 +240,18 @@ describe("cow writes OCI whiteouts", () => {
     expect(await tree(api)).toEqual(["keep"]);
   });
 
+  it("remove of the root hides the whole base with an opaque marker", async () => {
+    const { base, writable, api } = await setup();
+    await write(api, "/own", "own");
+    expect(await api.remove("/")).toBe(true);
+    expect(await writable.exists(`/${OPAQUE_WHITEOUT}`)).toBe(true);
+    expect(await tree(api)).toEqual([]);
+    expect(await api.exists("/keep")).toBe(false);
+    expect(await base.exists("/keep")).toBe(true);
+    await write(api, "/new", "new");
+    expect(await tree(api)).toEqual(["new"]);
+  });
+
   it("the writable layer reads as an OCI layer through overlay", async () => {
     const { base, writable, api } = await setup();
     await api.remove("/keep");
