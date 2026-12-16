@@ -6,6 +6,10 @@
  * defines it must create a file only where nothing exists, never write over
  * what is there, clean up after a failing source, and let exactly one of
  * several concurrent calls for one path win.
+ *
+ * The last cases race two instances over one store, for a backend whose factory supplies
+ * `openSecond`: the compare-and-swap must hold across instances that share no in-process
+ * state, as it must across two processes over one bucket, directory or database.
  */
 
 import type { FilesApi } from "@statewalker/webrun-files";
@@ -127,6 +131,76 @@ export function createCreateExclusiveTests(name: string, factory: FilesApiFactor
       expect(winners).toHaveLength(1);
       const [winner] = winners;
       expect(await read("/race/index.lock")).toBe(`writer ${winner} part 2 of ${winner}`);
+    });
+
+    describe("across two instances over one store", () => {
+      let second: FilesApiTestContext | undefined;
+
+      afterEach(async () => {
+        await second?.cleanup?.();
+        second = undefined;
+      });
+
+      /** Both instances' bound methods, or a skipped test when either can't be had. */
+      async function pair(skip: () => void): Promise<[CreateExclusive, CreateExclusive, FilesApi]> {
+        const first = method(skip);
+        if (!ctx.openSecond) skip();
+        second = await (ctx.openSecond as NonNullable<FilesApiTestContext["openSecond"]>)();
+        const other = second.api.createExclusive?.bind(second.api);
+        if (!other)
+          throw new Error(`[${name}] openSecond() gave an instance without createExclusive`);
+        return [first, other, second.api];
+      }
+
+      const readIn = async (api: FilesApi, path: string) =>
+        fromBytes(await collectStream(api.read(path)));
+
+      it("sees the file the first instance created, and leaves it", async ({ skip }) => {
+        const [create, createInSecond, other] = await pair(skip);
+        expect(await create("/shared/first.lock", [toBytes("from first")])).toBe(true);
+        expect(await createInSecond("/shared/first.lock", [toBytes("from second")])).toBe(false);
+        expect(await readIn(other, "/shared/first.lock")).toBe("from first");
+        expect(await read("/shared/first.lock")).toBe("from first");
+      });
+
+      it("lets exactly one of two concurrent calls win, round after round", async ({ skip }) => {
+        const [create, createInSecond, other] = await pair(skip);
+        for (let round = 0; round < 10; round++) {
+          const path = `/race2/round-${round}.lock`;
+          // Alternate which instance starts first, so neither always has the head start.
+          const calls = [
+            () => create(path, slowly(`first ${round}`, " done")),
+            () => createInSecond(path, slowly(`second ${round}`, " done")),
+          ];
+          if (round % 2) calls.reverse();
+          const outcomes = await Promise.allSettled(calls.map((call) => call()));
+          if (round % 2) outcomes.reverse();
+          // The loser answers false; it does not fail.
+          const results = outcomes.map((o) => {
+            if (o.status === "rejected") throw o.reason;
+            return o.value;
+          });
+          expect(results.filter(Boolean), `round ${round}: ${results}`).toHaveLength(1);
+          const expected = results[0] ? `first ${round} done` : `second ${round} done`;
+          expect(await read(path)).toBe(expected);
+          expect(await readIn(other, path)).toBe(expected);
+        }
+      });
+
+      it("lets exactly one of 10 calls, 5 from each instance, win", async ({ skip }) => {
+        const [create, createInSecond, other] = await pair(skip);
+        const path = "/race2/many.lock";
+        const results = await Promise.all(
+          Array.from({ length: 10 }, (_, i) =>
+            (i % 2 ? createInSecond : create)(path, slowly(`writer ${i}`, ` part 2 of ${i}`)),
+          ),
+        );
+        const winners = results.flatMap((won, i) => (won ? [i] : []));
+        expect(winners).toHaveLength(1);
+        const [winner] = winners;
+        expect(await read(path)).toBe(`writer ${winner} part 2 of ${winner}`);
+        expect(await readIn(other, path)).toBe(`writer ${winner} part 2 of ${winner}`);
+      });
     });
   });
 }

@@ -27,6 +27,15 @@ describe("S3FilesApi with RustFS", () => {
   const bucketName = "test-bucket";
   let testCounter = 0;
 
+  /** A client of its own: two of them share no connections, retries or other state. */
+  const newClient = () =>
+    new S3Client({
+      endpoint: `http://${container.getHost()}:${container.getMappedPort(API_PORT)}`,
+      region: "us-east-1",
+      credentials: { accessKeyId: ACCESS_KEY, secretAccessKey: SECRET_KEY },
+      forcePathStyle: true,
+    });
+
   beforeAll(async () => {
     container = await new GenericContainer(RUSTFS_IMAGE)
       .withExposedPorts(API_PORT)
@@ -42,12 +51,7 @@ describe("S3FilesApi with RustFS", () => {
       .withStartupTimeout(120_000)
       .start();
 
-    s3Client = new S3Client({
-      endpoint: `http://${container.getHost()}:${container.getMappedPort(API_PORT)}`,
-      region: "us-east-1",
-      credentials: { accessKeyId: ACCESS_KEY, secretAccessKey: SECRET_KEY },
-      forcePathStyle: true,
-    });
+    s3Client = newClient();
 
     // Create test bucket
     await s3Client.send(
@@ -79,6 +83,14 @@ describe("S3FilesApi with RustFS", () => {
 
     return {
       api: s3FilesApi,
+      // A second process's view of the same bucket and prefix, through its own client.
+      openSecond: async () => {
+        const client = newClient();
+        return {
+          api: new S3FilesApi({ client, bucket: bucketName, prefix }),
+          cleanup: async () => client.destroy(),
+        };
+      },
       cleanup: async () => {
         // Cleanup by removing all objects with this prefix
         await s3FilesApi.remove("/");
@@ -210,6 +222,33 @@ describe("S3FilesApi with RustFS", () => {
       expect(await api.createExclusive("/big.lock", [new Uint8Array(size)])).toBe(false);
 
       await api.remove("/");
+    });
+
+    it("creates exclusively through a multipart upload: one of two clients wins", async () => {
+      const prefix = `multipart-exclusive-two-clients-${Date.now()}`;
+      const clients = [newClient(), newClient()];
+      try {
+        const apis = clients.map(
+          (client) => new S3FilesApi({ client, bucket: bucketName, prefix }),
+        );
+        const size = 6 * 1024 * 1024;
+        const results = await Promise.all(
+          apis.map((api, i) =>
+            api.createExclusive("/big.lock", [new Uint8Array(size).fill(i + 1)]),
+          ),
+        );
+        expect(results.filter(Boolean)).toHaveLength(1);
+        const winner = results[0] ? 1 : 2;
+        for (const api of apis) {
+          const content = await readFile(api, "/big.lock");
+          expect(content.length).toBe(size);
+          expect(content[0]).toBe(winner);
+          expect(content[size - 1]).toBe(winner);
+        }
+        await apis[0].remove("/");
+      } finally {
+        for (const client of clients) client.destroy();
+      }
     });
   });
 });

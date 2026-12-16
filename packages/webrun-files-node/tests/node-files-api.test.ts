@@ -11,6 +11,8 @@ createFilesApiTests("NodeFilesApi", async () => {
   testDir = await fs.mkdtemp(path.join(os.tmpdir(), "webrun-files-test-"));
   return {
     api: new NodeFilesApi({ rootDir: testDir }),
+    // Another instance over the same directory: they share only what the kernel does.
+    openSecond: async () => ({ api: new NodeFilesApi({ rootDir: testDir }) }),
     cleanup: async () => {
       await fs.rm(testDir, { recursive: true, force: true });
     },

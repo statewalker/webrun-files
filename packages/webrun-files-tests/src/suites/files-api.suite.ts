@@ -50,6 +50,14 @@ export interface TestSuiteOptions {
 export interface FilesApiTestContext {
   api: FilesApi;
   cleanup?: () => Promise<void>;
+  /**
+   * Opens another instance over the same store as `api`, sharing no in-process state with
+   * it: its own client, connection or handle, as a second process would have. A backend
+   * where two instances can share one store supplies it, and the two-instance cases of the
+   * `createExclusive` suite then race the two; without it they are skipped. The returned
+   * `cleanup` closes only that instance, and runs before this context's own.
+   */
+  openSecond?: () => Promise<FilesApiTestContext>;
 }
 
 /**

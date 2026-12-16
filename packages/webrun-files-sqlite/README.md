@@ -127,6 +127,12 @@ every connection to the database file is excluded, in any process. An existing f
 or (in `SqlarFilesApi`) symlink makes it return `false`, as does a name that only exists as the
 prefix of others. Nothing is visible until the content is complete.
 
+Another connection to the same file can hold the write lock between the statements of its
+transaction, and db-sqlite starts a write transaction with `BEGIN IMMEDIATE` and no busy timeout,
+so SQLite refuses it at once (`SQLITE_BUSY`). Both classes then try the transaction again after a
+short, capped backoff (a few seconds in all), so the loser of a race returns `false` instead of
+failing. Statements that run outside a transaction are not retried.
+
 ### A portable archive with `SqlarFilesApi`
 
 ```typescript

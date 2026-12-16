@@ -15,14 +15,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BrowserFilesApi } from "../src/browser-files-api.js";
 
 describe("BrowserFilesApi with Memory Backend", () => {
+  let stores = 0;
   createFilesApiTests("BrowserFilesApi", async () => {
     // Create a fresh in-memory filesystem for each test
     // Using the memory adapter from native-file-system-adapter
 
     const rootHandle = (await getOriginPrivateDirectory(driver)) as FileSystemDirectoryHandle;
 
+    // One lock scope per store: the memory adapter hands out a fresh store per call, so the
+    // second instance shares the handle object, and the scope (as its docs ask) names the
+    // directory in the locks both take.
+    const lockScope = `memory-root-${++stores}`;
     return {
-      api: new BrowserFilesApi({ rootHandle }),
+      api: new BrowserFilesApi({ rootHandle, lockScope }),
+      openSecond: async () => ({ api: new BrowserFilesApi({ rootHandle, lockScope }) }),
       cleanup: async () => {
         // Clean up by removing all entries
         for await (const [name] of rootHandle.entries()) {

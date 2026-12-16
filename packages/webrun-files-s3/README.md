@@ -163,7 +163,21 @@ under `a/` both exist, `/a` is listed once, as the file, the same answer `stats(
 `pnpm test:integration` needs Docker: it starts
 [RustFS](https://github.com/rustfs/rustfs) through testcontainers (`rustfs/rustfs:latest`, override
 with `RUSTFS_IMAGE`) and runs the shared `createFilesApiTests` and `createBigFilesApiTests` suites
-against it, the `createExclusive` cases included.
+against it, the `createExclusive` cases included. Those race `createExclusive` across two
+`S3FilesApi` instances with separate clients over one bucket, and a multipart create across two
+clients as well.
+
+`tests/s3-hosted.integration.test.ts` runs the same `createExclusive` races against hosted stores,
+each only when its variables are set (otherwise it is skipped, not raced):
+
+| Store         | Variables                                                                          |
+| ------------- | ---------------------------------------------------------------------------------- |
+| AWS S3        | `AWS_S3_BUCKET`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`        |
+| Cloudflare R2 | `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`           |
+| MinIO         | `MINIO_ENDPOINT`, `MINIO_BUCKET`, `MINIO_ACCESS_KEY_ID`, `MINIO_SECRET_ACCESS_KEY` |
+
+The bucket must exist; each test writes under a fresh `webrun-files-tests/` prefix and removes it.
+Run that file alone with `pnpm vitest run --config vitest.integration.config.ts tests/s3-hosted`.
 
 ### Dependencies
 

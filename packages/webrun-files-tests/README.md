@@ -21,14 +21,14 @@ builds to `dist/esm` and `dist/cjs` (`pnpm build`); backends import the built su
 it after changing a suite.
 
 Call a suite factory at the top level of a test file with a name and a factory that returns a fresh
-`{ api, cleanup? }`:
+`{ api, cleanup?, openSecond? }` (`openSecond`, below, opts into the two-instance races):
 
 | Export                                            | Registers                                                          |
 | ------------------------------------------------- | ------------------------------------------------------------------ |
-| `createFilesApiTests(name, factory)`              | 87 tests: the interface contract, including the three suites below |
+| `createFilesApiTests(name, factory)`              | 90 tests: the interface contract, including the three suites below |
 | `createFileStatsConformanceTests(name, factory)`  | 12 tests of the `FileStats` union                                  |
 | `createListOrderTests(name, factory)`             | 8 tests of listing order and `after`                               |
-| `createCreateExclusiveTests(name, factory)`       | 10 tests of `createExclusive`, each skipped when the API lacks it  |
+| `createCreateExclusiveTests(name, factory)`       | 13 tests of `createExclusive`, each skipped when the API lacks it  |
 | `createBigFilesApiTests(name, factory, options?)` | 11 tests on one big (256 MiB by default) streamed file             |
 
 ## What each suite checks
@@ -51,8 +51,8 @@ createFilesApiTests("MyCustomFilesApi", async () => {
 ```
 
 The factory runs before each test, so every test gets a fresh, isolated instance. One call
-registers 87 tests: 57 covering every `FilesApi` method, plus the 12 of
-`createFileStatsConformanceTests`, the 8 of `createListOrderTests` and the 10 of
+registers 90 tests: 57 covering every `FilesApi` method, plus the 12 of
+`createFileStatsConformanceTests`, the 8 of `createListOrderTests` and the 13 of
 `createCreateExclusiveTests` (all below), which it always includes.
 
 | Category              | Tests | What's covered                                                                                                             |
@@ -100,7 +100,7 @@ const results = await Promise.all(
 // exactly one `true`, and the file holds that writer's content
 ```
 
-`createExclusive` is optional, so each of these 10 tests skips itself when the instance under
+`createExclusive` is optional, so each of these 13 tests skips itself when the instance under
 test has no such method, and an implementation that adds it is checked without any change to its
 test file. They check that:
 
@@ -113,6 +113,36 @@ test file. They check that:
   created afterwards;
 - of 10 concurrent calls on one path, whose sources yield after macrotasks so that they
   interleave, exactly one returns `true`, and the stored content is that call's.
+
+The last 3 race **two instances over one store**, as two processes over one bucket, directory or
+database file would. They run only when the factory's context has `openSecond`, which opens
+another instance over the same store with nothing in-process shared with `api` (its own client,
+connection or handle) and returns `{ api, cleanup? }`; that `cleanup` runs before the context's
+own. Without `openSecond` they are skipped, which is not a pass: the backend was not raced. They
+check that:
+
+- a file the first instance created makes the second's call return `false`, content unchanged;
+- over 10 rounds of one call from each instance on a fresh path, alternating which starts first,
+  exactly one returns `true`, the other returns `false` (it does not throw), and both instances
+  read the winner's content;
+- of 10 calls on one path, 5 from each instance, exactly one wins, with its content.
+
+```typescript
+createFilesApiTests("NodeFilesApi", async () => {
+  const rootDir = await fs.mkdtemp(path.join(os.tmpdir(), "files-"));
+  return {
+    api: new NodeFilesApi({ rootDir }),
+    openSecond: async () => ({ api: new NodeFilesApi({ rootDir }) }),
+    cleanup: () => fs.rm(rootDir, { recursive: true, force: true }),
+  };
+});
+```
+
+Backends that race two instances here: `NodeFilesApi` (one directory), `SqlarFilesApi` and
+`SqliteFilesApi` (two `node:sqlite` connections to one file), `BrowserFilesApi` (one root, one
+`lockScope`), and `S3FilesApi` (two clients over one bucket: RustFS in `test:integration`, and AWS
+S3, R2 or MinIO when their credentials are set). `MemFilesApi` instances share no store, and the
+HTTP and RPC clients and the composite wrappers have no `createExclusive` of their own.
 
 ### `createFileStatsConformanceTests` — the `FileStats` union
 
