@@ -179,6 +179,12 @@ each only when its variables are set (otherwise it is skipped, not raced):
 The bucket must exist; each test writes under a fresh `webrun-files-tests/` prefix and removes it.
 Run that file alone with `pnpm vitest run --config vitest.integration.config.ts tests/s3-hosted`.
 
+**What CI covers.** The nightly workflow runs `test:integration`, so CI runs the S3 integration
+tests and the `createExclusive` races against RustFS. No CI job sets the hosted stores' variables,
+so the MinIO, R2 and AWS S3 races run only where someone sets them, and are skipped in CI. MinIO
+is not in CI because its official community images and binaries can no longer be fetched without
+credentials ([#76](https://github.com/statewalker/webrun-files/issues/76)).
+
 ### Dependencies
 
 `@statewalker/webrun-files` for the types and path helpers; `@aws-sdk/client-s3` as a peer, so the
