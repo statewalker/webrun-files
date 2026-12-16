@@ -1,5 +1,4 @@
 import type { Db } from "@statewalker/db-api";
-import { inTransaction } from "@statewalker/db-sqlite";
 import type {
   FileInfo,
   FileStats,
@@ -8,6 +7,7 @@ import type {
   ReadOptions,
 } from "@statewalker/webrun-files";
 import { comparePaths, normalizePath } from "@statewalker/webrun-files";
+import { inBusyRetriedTransaction } from "./busy-transaction.js";
 import { toBytes } from "./bytes.js";
 import { type Codec, defaultCodec } from "./codec.js";
 
@@ -275,7 +275,7 @@ export class SqlarFilesApi implements FilesApi {
     const src = selfAndDescendants(from);
     const dst = selfAndDescendants(to);
     const now = Math.floor(Date.now() / 1000);
-    return inTransaction(this.#db, async (tx) => {
+    return inBusyRetriedTransaction(this.#db, async (tx) => {
       const found = await tx.query(`SELECT 1 FROM sqlar WHERE ${src.where} LIMIT 1`, src.params);
       if (found.length === 0) return false;
       // A target below a file or a symlink: refuse, changing nothing.

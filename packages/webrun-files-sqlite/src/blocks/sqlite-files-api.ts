@@ -1,5 +1,4 @@
 import type { Db } from "@statewalker/db-api";
-import { inTransaction } from "@statewalker/db-sqlite";
 import type {
   FileInfo,
   FileStats,
@@ -8,6 +7,7 @@ import type {
   ReadOptions,
 } from "@statewalker/webrun-files";
 import { normalizePath } from "@statewalker/webrun-files";
+import { inBusyRetriedTransaction } from "../busy-transaction.js";
 import { toBytes } from "../bytes.js";
 import { runStatements, type SqlStatement } from "../run-statements.js";
 import { ByteReader, collectBlock } from "./byte-reader.js";
@@ -207,7 +207,7 @@ export class SqliteFilesApi implements FilesApi {
   ): Promise<boolean> {
     const compression = this.#codec?.name ?? "none";
     // In a transaction too, so a Db without db-sqlite's hook fails before writing anything.
-    const fid = await inTransaction(
+    const fid = await inBusyRetriedTransaction(
       this.#db,
       async (tx) =>
         (
@@ -518,7 +518,7 @@ export class SqliteFilesApi implements FilesApi {
 
   /** The statements as one transaction; per statement, the rows it changed. */
   #transaction(statements: SqlStatement[]): Promise<number[]> {
-    return inTransaction(this.#db, (tx) => runStatements(tx, statements));
+    return inBusyRetriedTransaction(this.#db, (tx) => runStatements(tx, statements));
   }
 
   async #entry(name: string): Promise<EntryRow | undefined> {
