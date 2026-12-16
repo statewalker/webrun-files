@@ -1,5 +1,5 @@
-import type { Db } from "@statewalker/db-api";
-import { inTransaction } from "@statewalker/db-sqlite";
+import type { Db, DbEntry } from "@statewalker/db-api";
+import { inTransaction, SQLITE_TRANSACTION } from "@statewalker/db-sqlite";
 
 /** How often a transaction that could not start is tried again, and the longest pause. */
 const MAX_ATTEMPTS = 60;
@@ -32,6 +32,26 @@ export async function inBusyRetriedTransaction<T>(db: Db, fn: (tx: Db) => Promis
       await new Promise((resolve) => setTimeout(resolve, delay));
     }
   }
+}
+
+/**
+ * One write statement, run outside the caller's transactions, with the same busy retry as
+ * {@link inBusyRetriedTransaction}: the statement runs alone in a transaction of its own, so a
+ * busy refusal can only come from `BEGIN IMMEDIATE`, before the statement has started, and the
+ * statement itself runs at most once. A `Db` without db-sqlite's transaction hook (a wrapper that
+ * does not forward it) runs the statement as a plain `query`, without retry, as before.
+ */
+export function inBusyRetriedStatement<T = DbEntry>(
+  db: Db,
+  sql: string,
+  params: unknown[] = [],
+): Promise<T[]> {
+  if (!hasTransactionHook(db)) return db.query<T>(sql, params);
+  return inBusyRetriedTransaction(db, (tx) => tx.query<T>(sql, params));
+}
+
+function hasTransactionHook(db: Db): boolean {
+  return typeof (db as { [SQLITE_TRANSACTION]?: unknown })[SQLITE_TRANSACTION] === "function";
 }
 
 /** SQLITE_BUSY from node:sqlite (`errcode` 5, extended codes included) or by its message. */

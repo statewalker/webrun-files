@@ -7,7 +7,7 @@ import type {
   ReadOptions,
 } from "@statewalker/webrun-files";
 import { normalizePath } from "@statewalker/webrun-files";
-import { inBusyRetriedTransaction } from "../busy-transaction.js";
+import { inBusyRetriedStatement, inBusyRetriedTransaction } from "../busy-transaction.js";
 import { toBytes } from "../bytes.js";
 import { runStatements, type SqlStatement } from "../run-statements.js";
 import { ByteReader, collectBlock } from "./byte-reader.js";
@@ -115,7 +115,7 @@ export class SqliteFilesApi implements FilesApi {
       `CREATE INDEX IF NOT EXISTS ${this.#prefix}paths_fid ON ${this.#paths}(fid)`,
       `CREATE INDEX IF NOT EXISTS ${this.#prefix}files_hash ON ${this.#files}(hash, size)`,
     ];
-    for (const statement of statements) await this.#db.query(statement);
+    for (const statement of statements) await inBusyRetriedStatement(this.#db, statement);
   }
 
   // ---------------------------------------------------------------- read
@@ -335,7 +335,8 @@ export class SqliteFilesApi implements FilesApi {
   async mkdir(path: string): Promise<void> {
     const now = Date.now();
     for (const dir of ancestorsAndSelf(normalizePath(path))) {
-      await this.#db.query(
+      await inBusyRetriedStatement(
+        this.#db,
         `INSERT INTO ${this.#paths}(path, fid, mtime) VALUES (?, NULL, ?) ON CONFLICT(path) DO NOTHING`,
         [dir, now],
       );

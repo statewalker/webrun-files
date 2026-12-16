@@ -131,7 +131,11 @@ Another connection to the same file can hold the write lock between the statemen
 transaction, and db-sqlite starts a write transaction with `BEGIN IMMEDIATE` and no busy timeout,
 so SQLite refuses it at once (`SQLITE_BUSY`). Both classes then try the transaction again after a
 short, capped backoff (a few seconds in all), so the loser of a race returns `false` instead of
-failing. Statements that run outside a transaction are not retried.
+failing. A write that is not part of a larger step (`SqlarFilesApi`'s `write`, `createExclusive`,
+`mkdir`, `remove` and the rest; `SqliteFilesApi`'s `mkdir`) runs alone in a transaction of its own
+and gets the same retry. Only a `BEGIN IMMEDIATE` that SQLite refused is tried again, so no
+statement runs twice; once the backoff is spent, the error is thrown. A `Db` without db-sqlite's
+transaction hook runs these single statements as plain queries, without the retry.
 
 ### A portable archive with `SqlarFilesApi`
 
