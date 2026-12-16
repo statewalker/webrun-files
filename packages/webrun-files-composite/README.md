@@ -209,9 +209,9 @@ await draft.remove("/obsolete.md"); // recorded as /.wh.obsolete.md in the writa
 does, so a `cow` writable layer is an OCI layer over its base, and OCI layers
 stack with `overlay`:
 
-| Marker | Where | Hides, in the layers **below** its own |
-|---|---|---|
-| `.wh.<name>` (empty file) | beside `<name>` | `<name>`, file or directory, and all it holds |
+| Marker                      | Where              | Hides, in the layers **below** its own              |
+| --------------------------- | ------------------ | --------------------------------------------------- |
+| `.wh.<name>` (empty file)   | beside `<name>`    | `<name>`, file or directory, and all it holds       |
 | `.wh..wh..opq` (empty file) | inside a directory | every child the lower layers have in that directory |
 
 - A marker never hides content in its own layer, and never shows itself:
