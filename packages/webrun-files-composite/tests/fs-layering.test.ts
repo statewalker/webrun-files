@@ -223,9 +223,11 @@ describe("cow", () => {
     expect(await names(api.list("/"))).toContain("keep.txt");
   });
 
-  it("opaque dir: removing a base directory hides its whole subtree", async () => {
+  it("removing a base directory hides it and its whole subtree", async () => {
     await write(base, "/dir/sub/nested.txt", "n");
     expect(await api.remove("/dir")).toBe(true);
+    expect(await api.exists("/dir")).toBe(false);
+    expect(await names(api.list("/"))).not.toContain("dir");
     expect(await api.exists("/dir/deep.txt")).toBe(false);
     expect(await api.exists("/dir/sub/nested.txt")).toBe(false);
     expect(await readAll(api.read("/dir/deep.txt"))).toBe("");

@@ -6,6 +6,7 @@ import type {
   ReadOptions,
 } from "@statewalker/webrun-files";
 import { listInPathOrder, normalizePath } from "@statewalker/webrun-files";
+import { LayerStack, OPAQUE_WHITEOUT, WHITEOUT_PREFIX } from "./whiteouts.js";
 
 /**
  * Read-only union of several `FilesApi` layers. A path is resolved
@@ -13,14 +14,22 @@ import { listInPathOrder, normalizePath } from "@statewalker/webrun-files";
  * `read` / `stats` / `exists`, and its entry (including `kind`) wins any
  * name clash in `list`. Listings merge and dedupe across every layer.
  *
+ * Upper layers delete from lower ones with OCI whiteouts: `.wh.<name>` hides
+ * `<name>` below it, `.wh..wh..opq` hides everything below in its directory,
+ * and a non-directory hides what lower layers hold beneath its path. The
+ * markers themselves never show.
+ *
  * The union never writes — every mutating call throws. Use
  * {@link overlay} to construct one.
  */
 class OverlayFilesApi implements FilesApi {
-  private readonly layers: FilesApi[];
+  private readonly stack: LayerStack;
 
   constructor(layers: FilesApi[]) {
-    this.layers = layers;
+    this.stack = new LayerStack(layers, {
+      whiteoutPrefix: WHITEOUT_PREFIX,
+      opaqueNames: [OPAQUE_WHITEOUT],
+    });
   }
 
   private deny(op: string, path: string): never {
@@ -28,46 +37,23 @@ class OverlayFilesApi implements FilesApi {
   }
 
   async *read(path: string, options?: ReadOptions): AsyncIterable<Uint8Array> {
-    for (const layer of this.layers) {
-      if (await layer.exists(path)) {
-        yield* layer.read(path, options);
-        return;
-      }
-    }
+    const found = await this.stack.locate(path);
+    if (found) yield* found.layer.read(path, options);
   }
 
   async stats(path: string): Promise<FileStats | undefined> {
-    for (const layer of this.layers) {
-      const stats = await layer.stats(path);
-      if (stats) return stats;
-    }
-    return undefined;
+    return (await this.stack.locate(path))?.stats;
   }
 
   async exists(path: string): Promise<boolean> {
-    for (const layer of this.layers) {
-      if (await layer.exists(path)) return true;
-    }
-    return false;
+    return (await this.stack.locate(path)) !== undefined;
   }
 
   /** Merged children, walked in `comparePaths` order. */
   async *list(path: string, options?: ListOptions): AsyncIterable<FileInfo> {
     const dir = normalizePath(path);
     if ((await this.stats(dir))?.kind !== "directory") return;
-    yield* listInPathOrder(dir, (d) => this.mergeChildren(d), options);
-  }
-
-  /** Direct children of `dir`, deduped by name with the topmost layer winning. */
-  private async mergeChildren(dir: string): Promise<FileInfo[]> {
-    const merged = new Map<string, FileInfo>();
-    for (const layer of this.layers) {
-      if ((await layer.stats(dir))?.kind !== "directory") continue;
-      for await (const entry of layer.list(dir)) {
-        if (!merged.has(entry.name)) merged.set(entry.name, entry);
-      }
-    }
-    return [...merged.values()];
+    yield* listInPathOrder(dir, (d) => this.stack.children(d), options);
   }
 
   async write(path: string): Promise<void> {
@@ -95,7 +81,9 @@ class OverlayFilesApi implements FilesApi {
  * Builds a **read-only** union view over `top` and any number of `lower`
  * layers. Reads resolve top → bottom (first layer that has the path wins);
  * `list` merges and dedupes across all layers with `top` winning a clash
- * (including a file-vs-directory `kind` clash). Every write is denied.
+ * (including a file-vs-directory `kind` clash). OCI whiteouts in a layer
+ * (`.wh.<name>`, `.wh..wh..opq`) hide content in the layers below it and are
+ * never listed. Every write is denied.
  *
  * @param top The highest-priority layer; its entries shadow the rest.
  * @param lower Additional layers, consulted in order after `top`.

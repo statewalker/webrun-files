@@ -13,23 +13,30 @@ import {
   normalizePath,
   removeMovedSource,
 } from "@statewalker/webrun-files";
+import {
+  LayerStack,
+  LEGACY_OPAQUE_WHITEOUT,
+  OPAQUE_WHITEOUT,
+  WHITEOUT_PREFIX,
+} from "./whiteouts.js";
 
 /** Options for {@link cow}. */
 export interface CowOptions {
   /**
    * Filename prefix for per-path whiteout markers, stored in the writable
-   * layer. A whiteout for `/dir/name` lives at `/dir/<prefix>name`.
-   * Defaults to `".wh."`.
+   * layer. A whiteout for `/dir/name` lives at `/dir/<prefix>name`, for a
+   * file and a directory alike. Defaults to {@link WHITEOUT_PREFIX} (`".wh."`).
    */
   whiteoutPrefix?: string;
   /**
    * Filename for the opaque-directory marker, stored as a child of a
-   * directory whose base subtree has been deleted. Defaults to `".wh..opq"`.
+   * directory recreated over a removed one, so the base's old content stays
+   * hidden. Defaults to {@link OPAQUE_WHITEOUT} (`".wh..wh..opq"`). With the
+   * default, the legacy {@link LEGACY_OPAQUE_WHITEOUT} (`".wh..opq"`) is still
+   * read as opaque, never written.
    */
   opaqueName?: string;
 }
-
-type Layer = "writable" | "base" | "absent";
 
 /**
  * Copy-on-write view: a writable layer over a read-only `base`. The `base`
@@ -37,13 +44,16 @@ type Layer = "writable" | "base" | "absent";
  * the `writable` layer, using marker files to record deletions.
  *
  * Resolution precedence for any path:
- * 1. a covering whiteout / opaque marker ⇒ the path is absent;
- * 2. otherwise the `writable` layer, if it has the path;
- * 3. otherwise fall through to `base`.
+ * 1. the `writable` layer, if it has the path;
+ * 2. otherwise `base`, unless a marker in `writable` hides it there;
+ * 3. otherwise the path is absent.
  *
- * Deletions are persisted as marker files inside the writable layer, so they
- * survive across process restarts and work over any `FilesApi` backend.
- * Markers are hidden from `read` / `list` / `stats` / `exists`.
+ * Deletions are persisted as OCI whiteouts inside the writable layer, so they
+ * survive across process restarts, work over any `FilesApi` backend, and the
+ * writable layer reads as an OCI layer over `base` (see {@link overlay}).
+ * Removing `/a/b` writes `/a/.wh.b`; recreating a removed directory writes
+ * `.wh..wh..opq` in it. Markers are hidden from `read` / `list` / `stats` /
+ * `exists`.
  *
  * Use {@link cow} to construct one.
  */
@@ -52,12 +62,21 @@ class CowFilesApi implements FilesApi {
   private readonly writable: FilesApi;
   private readonly whiteoutPrefix: string;
   private readonly opaqueName: string;
+  private readonly stack: LayerStack;
 
   constructor(base: FilesApi, writable: FilesApi, opts?: CowOptions) {
     this.base = base;
     this.writable = writable;
-    this.whiteoutPrefix = opts?.whiteoutPrefix ?? ".wh.";
-    this.opaqueName = opts?.opaqueName ?? ".wh..opq";
+    this.whiteoutPrefix = opts?.whiteoutPrefix ?? WHITEOUT_PREFIX;
+    this.opaqueName = opts?.opaqueName ?? OPAQUE_WHITEOUT;
+    const opaqueNames =
+      opts?.opaqueName === undefined
+        ? [OPAQUE_WHITEOUT, LEGACY_OPAQUE_WHITEOUT]
+        : [this.opaqueName];
+    this.stack = new LayerStack([writable, base], {
+      whiteoutPrefix: this.whiteoutPrefix,
+      opaqueNames,
+    });
   }
 
   // --- marker helpers ---
@@ -71,48 +90,25 @@ class CowFilesApi implements FilesApi {
     return joinPath(normalizePath(dir), this.opaqueName);
   }
 
-  private isMarker(name: string): boolean {
-    return name.startsWith(this.whiteoutPrefix) || name === this.opaqueName;
-  }
-
-  private *ancestorsInclusive(dir: string): Iterable<string> {
-    let cur = normalizePath(dir);
-    yield cur;
-    while (cur !== "/") {
-      cur = dirname(cur);
-      yield cur;
-    }
-  }
-
-  private async hasDirectWhiteout(path: string): Promise<boolean> {
-    return this.writable.exists(this.whiteoutPath(path));
-  }
-
-  /** True when an opaque marker on `dir` or any ancestor hides base content. */
-  private async isBaseContentHidden(dir: string): Promise<boolean> {
-    for (const ancestor of this.ancestorsInclusive(dir)) {
-      if (await this.writable.exists(this.opaquePath(ancestor))) return true;
-    }
-    return false;
-  }
-
-  /** True when the base version of `path` is hidden by a marker. */
-  private async isBaseHidden(path: string): Promise<boolean> {
-    if (await this.hasDirectWhiteout(path)) return true;
-    return this.isBaseContentHidden(dirname(normalizePath(path)));
-  }
-
-  private async resolveLayer(path: string): Promise<Layer> {
-    if (await this.writable.exists(path)) return "writable";
-    if (await this.isBaseHidden(path)) return "absent";
-    if (await this.base.exists(path)) return "base";
-    return "absent";
-  }
-
-  /** Removes a covering whiteout marker so a write/mkdir resurrects the path. */
-  private async clearWhiteout(path: string): Promise<void> {
-    const marker = this.whiteoutPath(path);
-    if (await this.writable.exists(marker)) {
+  /**
+   * Makes `path` writable in the view: every whiteout on it or an ancestor is
+   * lifted. A removed directory that comes back is marked opaque first, so the
+   * base's old content stays hidden (the marker is written before the
+   * whiteout goes, so an interrupted call never shows that content).
+   */
+  private async liftWhiteouts(path: string, asDirectory: boolean): Promise<void> {
+    const p = normalizePath(path);
+    if (p === "/") return;
+    let dir = "/";
+    const segments = p.slice(1).split("/");
+    for (let j = 0; j < segments.length; j++) {
+      dir = joinPath(dir, segments[j] as string);
+      const marker = this.whiteoutPath(dir);
+      if (!(await this.writable.exists(marker))) continue;
+      const becomesDirectory = j < segments.length - 1 || asDirectory;
+      if (becomesDirectory && (await this.base.stats(dir))?.kind === "directory") {
+        await this.writable.write(this.opaquePath(dir), []);
+      }
       await this.writable.remove(marker);
     }
   }
@@ -120,73 +116,58 @@ class CowFilesApi implements FilesApi {
   // --- FilesApi ---
 
   async *read(path: string, options?: ReadOptions): AsyncIterable<Uint8Array> {
-    const layer = await this.resolveLayer(path);
-    if (layer === "writable") yield* this.writable.read(path, options);
-    else if (layer === "base") yield* this.base.read(path, options);
+    const found = await this.stack.locate(path);
+    if (found) yield* found.layer.read(path, options);
   }
 
   async write(
     path: string,
     content: Iterable<Uint8Array> | AsyncIterable<Uint8Array>,
   ): Promise<void> {
-    await this.clearWhiteout(path);
+    await this.liftWhiteouts(path, false);
     await this.writable.write(path, content);
   }
 
   async mkdir(path: string): Promise<void> {
-    await this.clearWhiteout(path);
+    await this.liftWhiteouts(path, true);
     await this.writable.mkdir(path);
   }
 
   async stats(path: string): Promise<FileStats | undefined> {
-    const layer = await this.resolveLayer(path);
-    if (layer === "writable") return this.writable.stats(path);
-    if (layer === "base") return this.base.stats(path);
-    return undefined;
+    return (await this.stack.locate(path))?.stats;
   }
 
   async exists(path: string): Promise<boolean> {
-    return (await this.resolveLayer(path)) !== "absent";
+    return (await this.stack.locate(path)) !== undefined;
   }
 
   /** Merged children, walked in `comparePaths` order. */
   async *list(path: string, options?: ListOptions): AsyncIterable<FileInfo> {
     const dir = normalizePath(path);
     if ((await this.stats(dir))?.kind !== "directory") return;
-    yield* listInPathOrder(dir, (d) => this.mergeChildren(d), options);
-  }
-
-  /** Direct children of `dir`: writable entries win, base entries fill in. */
-  private async mergeChildren(dir: string): Promise<FileInfo[]> {
-    const merged = new Map<string, FileInfo>();
-    if ((await this.writable.stats(dir))?.kind === "directory") {
-      for await (const entry of this.writable.list(dir)) {
-        if (this.isMarker(entry.name)) continue;
-        merged.set(entry.name, entry);
-      }
-    }
-    const baseHidden = await this.isBaseContentHidden(dir);
-    if (!baseHidden && (await this.base.stats(dir))?.kind === "directory") {
-      for await (const entry of this.base.list(dir)) {
-        if (merged.has(entry.name)) continue;
-        if (await this.hasDirectWhiteout(entry.path)) continue;
-        merged.set(entry.name, entry);
-      }
-    }
-    return [...merged.values()];
+    yield* listInPathOrder(dir, (d) => this.stack.children(d), options);
   }
 
   async remove(path: string): Promise<boolean> {
-    if ((await this.resolveLayer(path)) === "absent") return false;
-    if (await this.writable.exists(path)) {
-      await this.writable.remove(path);
+    const p = normalizePath(path);
+    if (!(await this.stack.locate(p))) return false;
+    if (p === "/") {
+      // Clear the writable root child by child: backends differ on removing "/" itself.
+      const children: string[] = [];
+      for await (const entry of this.writable.list(p)) children.push(entry.path);
+      for (const child of children) await this.writable.remove(child);
+    } else if (await this.writable.exists(p)) {
+      await this.writable.remove(p);
     }
-    // Record a whiteout only when the base still carries the path.
-    const baseStats = await this.base.stats(path);
-    if (baseStats) {
-      const marker =
-        baseStats.kind === "directory" ? this.opaquePath(path) : this.whiteoutPath(path);
-      await this.writable.write(marker, []);
+    // With the writable entry gone, whatever still shows comes from the base:
+    // hide it with a whiteout beside it (OCI's `.wh.<name>`, file or directory).
+    // The root has no parent to hold a whiteout: mark it opaque instead.
+    if (p === "/") {
+      if ((await this.stack.children(p)).length > 0) {
+        await this.writable.write(this.opaquePath(p), []);
+      }
+    } else if (await this.stack.locate(p)) {
+      await this.writable.write(this.whiteoutPath(p), []);
     }
     return true;
   }
@@ -254,9 +235,10 @@ class CowFilesApi implements FilesApi {
 /**
  * Builds a copy-on-write `FilesApi`: a `writable` layer over a read-only
  * `base`. Reads fall through to `base`; every write goes to `writable`;
- * `base` is never mutated. Deletions are persisted as marker files in
- * `writable` (a per-path whiteout for files, one opaque marker for a deleted
- * base directory), so they survive over any backend and across restarts.
+ * `base` is never mutated. Deletions are persisted as OCI whiteouts in
+ * `writable` (`.wh.<name>` beside a removed file or directory, `.wh..wh..opq`
+ * in a directory recreated over a removed one), so they survive over any
+ * backend and across restarts, and `writable` reads as an OCI layer.
  *
  * @param base The read-only lower layer. Never mutated.
  * @param writable The upper layer that captures all changes and markers.
