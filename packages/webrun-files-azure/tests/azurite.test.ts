@@ -192,8 +192,20 @@ describe("AzureBlobFilesApi", () => {
     }
     await writeText(files, "/docs", "file");
     lost = 4; // every attempt
-    await expect(files.move("/docs", "/y")).rejects.toBeInstanceOf(MoveIncompleteError);
+    expect(await files.move("/docs", "/y")).toBe(true);
     expect(await readText(files, "/docs/x")).toBe("x");
+  });
+
+  it("says the move of a file is incomplete when its source could not be deleted", async () => {
+    const refusing = (async (url: URL, init?: RequestInit) =>
+      init?.method === "DELETE"
+        ? new Response(null, { status: 403 })
+        : fetch(url, init)) as typeof fetch;
+    const files = open("refused", undefined, { fetch: refusing });
+    await writeText(files, "/a", "a");
+    await expect(files.move("/a", "/b")).rejects.toBeInstanceOf(MoveIncompleteError);
+    expect(await readText(files, "/a")).toBe("a");
+    expect(await readText(files, "/b")).toBe("a");
   });
 
   it("moves and removes a directory another tool marked with a trailing slash", async () => {

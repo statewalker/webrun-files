@@ -354,7 +354,10 @@ export class AzureBlobFilesApi implements FilesApi {
     try {
       await this.#delete(this.#nameOf(from));
     } catch (cause) {
-      throw new MoveIncompleteError(from, to, { cause });
+      // Only the answers may have been lost. Said to be incomplete, the move would have its caller
+      // remove `from`, which by then is that directory.
+      const left = await this.#head(this.#nameOf(from)).catch(() => true);
+      if (left) throw new MoveIncompleteError(from, to, { cause });
     }
     return true;
   }
