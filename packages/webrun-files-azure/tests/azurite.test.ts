@@ -7,7 +7,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { createHmac } from "node:crypto";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
-import { readText, writeText } from "@statewalker/webrun-files";
+import { MoveIncompleteError, readText, writeText } from "@statewalker/webrun-files";
 import {
   collectGenerator,
   createBigFilesApiTests,
@@ -172,6 +172,28 @@ describe("AzureBlobFilesApi", () => {
     expect(await files.remove("/docs")).toBe(true);
     expect(await readText(files, "/docs/x")).toBe("x");
     await expect(files.copy("/y", "/docs")).rejects.toThrow("it is a directory");
+  });
+
+  it("does so when the answers to the deletion are lost", async () => {
+    let lost = 0;
+    // Each deletion is done; the first `lost` answers to one never arrive.
+    const losing = (async (url: URL, init?: RequestInit) => {
+      const response = await fetch(url, init);
+      if (init?.method === "DELETE" && lost-- > 0) throw new TypeError("connection reset");
+      return response;
+    }) as typeof fetch;
+    const files = open("lost", undefined, { fetch: losing });
+    await writeText(files, "/docs/x", "x");
+    for (const work of [() => files.move("/docs", "/y"), () => files.remove("/docs")]) {
+      await writeText(files, "/docs", "file");
+      lost = 1;
+      expect(await work()).toBe(true);
+      expect(await readText(files, "/docs/x")).toBe("x");
+    }
+    await writeText(files, "/docs", "file");
+    lost = 4; // every attempt
+    await expect(files.move("/docs", "/y")).rejects.toBeInstanceOf(MoveIncompleteError);
+    expect(await readText(files, "/docs/x")).toBe("x");
   });
 
   it("moves and removes a directory another tool marked with a trailing slash", async () => {

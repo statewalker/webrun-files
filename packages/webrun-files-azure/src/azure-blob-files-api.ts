@@ -10,7 +10,12 @@ import type {
   ListOptions,
   ReadOptions,
 } from "@statewalker/webrun-files";
-import { listInPathOrder, normalizePath, removeMovedSource } from "@statewalker/webrun-files";
+import {
+  listInPathOrder,
+  MoveIncompleteError,
+  normalizePath,
+  removeMovedSource,
+} from "@statewalker/webrun-files";
 import { blocksOf } from "./blocks.js";
 import { type BlobEntry, type BlobPage, parseListing } from "./listing.js";
 import { type AzureBlobCredentials, AzureBlobError, Requester } from "./requests.js";
@@ -302,8 +307,11 @@ export class AzureBlobFilesApi implements FilesApi {
   async remove(path: string): Promise<boolean> {
     const normal = normalizePath(path);
     // A file may share its name with a prefix of others: those are not its content, and stay.
-    if (normal !== "/" && (await this.#head(this.#nameOf(normal)))?.kind === "file")
-      return this.#delete(this.#nameOf(normal));
+    if (normal !== "/" && (await this.#head(this.#nameOf(normal)))?.kind === "file") {
+      // A 404 here is a deletion whose answer was lost: the file was there.
+      await this.#delete(this.#nameOf(normal));
+      return true;
+    }
     const under = await this.#allUnder(normal);
     await parallel(
       under.filter((b) => !b.directory),
@@ -337,7 +345,17 @@ export class AzureBlobFilesApi implements FilesApi {
     if (there && there.kind !== moved.kind) return false;
     if (there?.kind === "directory") for await (const _ of this.list(to)) return false;
     if (!(await this.copy(from, to))) return false;
-    await removeMovedSource(this, from, to);
+    if (moved.kind === "directory") {
+      await removeMovedSource(this, from, to);
+      return true;
+    }
+    // The blob itself, not the path: once it is gone the path may be a directory of other blobs,
+    // which a second `remove` would take with it.
+    try {
+      await this.#delete(this.#nameOf(from));
+    } catch (cause) {
+      throw new MoveIncompleteError(from, to, { cause });
+    }
     return true;
   }
 
