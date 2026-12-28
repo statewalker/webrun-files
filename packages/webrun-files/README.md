@@ -13,8 +13,8 @@ browser directory, in S3, in SQLite, behind an HTTP endpoint or across an RPC. T
 backends implement, so application code, tests and decorators are written once against it. Keeping
 it backend-free means depending on it pulls in nothing runtime-specific.
 
-Backends: `@statewalker/webrun-files-mem`, `-node`, `-browser`, `-s3`, `-sqlite`, `-http`; any
-`FilesApi` over an RPC (Durable Object RPC, postMessage, …): `-rpc`; mounts, guards and layers:
+Backends: `@statewalker/webrun-files-mem`, `-node`, `-browser`, `-s3`, `-azure`, `-gdrive`,
+`-sqlite`, `-http`; any `FilesApi` over an RPC (Durable Object RPC, postMessage, …): `-rpc`; mounts, guards and layers:
 `@statewalker/webrun-files-composite`.
 
 ## How to use
@@ -153,6 +153,7 @@ writer is guaranteed anyway. How far the exclusion reaches is the implementation
 | `webrun-files-browser`   | Web Lock around check and create         | every tab and worker of the origin |
 | `webrun-files-sqlite`    | `INSERT ... ON CONFLICT DO NOTHING`      | every connection to the database   |
 | `webrun-files-s3`        | `PutObject` with `If-None-Match: *`      | every client of the bucket         |
+| `webrun-files-azure`     | Put Blob with `If-None-Match: *`         | every client of the container      |
 | `webrun-files-composite` | the owning backend's method              | as far as that backend's does      |
 
 `webrun-files-http` and `webrun-files-rpc` do not offer it yet: neither protocol has a
@@ -184,6 +185,8 @@ a missing or partial target, and a failed move changes nothing.
 | `webrun-files-browser`                  | native `FileSystemHandle.move()` (Chromium, OPFS)                     | yes                              |
 | `webrun-files-browser`                  | copy, then delete, without native `move()`                            | no                               |
 | `webrun-files-s3`                       | `CopyObject`, then `DeleteObject`                                     | no                               |
+| `webrun-files-azure`                    | Copy Blob, then Delete Blob                                           | no                               |
+| `webrun-files-gdrive`                   | one `files.update`; a replaced file goes to the trash after           | yes, except the replaced file    |
 | `webrun-files-composite`                | the backend's `move` within a mount; copy, then delete, across mounts | as the backend; no across mounts |
 | `webrun-files-composite` `cow`          | copy into the writable layer, then remove or hide the source          | no                               |
 | `webrun-files-http`, `webrun-files-rpc` | the server's backend                                                  | as the server's backend          |
