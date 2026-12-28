@@ -73,7 +73,9 @@ export class DriveRequester {
       try {
         response = await this.#send(request, renew);
       } catch (error) {
-        if (once || attempt >= ATTEMPTS || request.signal?.aborted) throw error;
+        // the credentials refused: asking again gives the same answer
+        const refused = error instanceof GDriveError;
+        if (refused || once || attempt >= ATTEMPTS || request.signal?.aborted) throw error;
         await this.pause(attempt);
         continue;
       }

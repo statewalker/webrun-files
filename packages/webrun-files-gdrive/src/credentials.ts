@@ -1,5 +1,7 @@
 /** Access tokens from the credentials files Google gives, with `fetch` and WebCrypto only. */
 
+import { GDriveError } from "./requests.js";
+
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive";
 /** A token is renewed this long before it expires (ms). */
@@ -53,10 +55,18 @@ export function driveAccessToken(
       body: new URLSearchParams(await grantOf(credentials, options)),
     });
     const answer = (await response.json().catch(() => ({}))) as Record<string, unknown>;
-    if (!response.ok || typeof answer.access_token !== "string")
-      throw new Error(
-        `Google refused the credentials: ${answer.error_description ?? answer.error ?? `HTTP ${response.status}`}`,
-      );
+    if (!response.ok || typeof answer.access_token !== "string") {
+      const { status } = response;
+      // Only a refusal is a GDriveError. Anything else may pass (Google busy or failing, an answer
+      // cut short): a plain error, as the network's, which the requests try again.
+      if (status >= 400 && status < 500 && status !== 408 && status !== 429)
+        throw new GDriveError(
+          status,
+          String(answer.error ?? ""),
+          `Google refused the credentials: ${answer.error_description ?? answer.error ?? `HTTP ${status}`}`,
+        );
+      throw new Error(`Google gave no access token: HTTP ${status}`);
+    }
     return {
       token: answer.access_token,
       until: Date.now() + Number(answer.expires_in ?? 3600) * 1000 - MARGIN,

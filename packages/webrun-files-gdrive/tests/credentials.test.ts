@@ -1,6 +1,6 @@
 import { createVerify, generateKeyPairSync } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { driveAccessToken } from "../src/index.js";
+import { driveAccessToken, GDriveError, GDriveFilesApi } from "../src/index.js";
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", {
   modulusLength: 2048,
@@ -74,6 +74,39 @@ describe("driveAccessToken", () => {
     await expect(second()).rejects.toThrow("Google refused the credentials: Token expired");
     await expect(second()).rejects.toThrow();
     expect(refused.asked).toHaveLength(2);
+  });
+
+  it("asks once for a listing when Google refuses the credentials", async () => {
+    const refused = endpoint(0, { error: "invalid_grant" });
+    const files = new GDriveFilesApi({
+      token: driveAccessToken(JSON.stringify(person), { fetch: refused.fetch }),
+      retryDelayMs: 1,
+    });
+    const listing = async () => {
+      for await (const _ of files.list("/")) break;
+    };
+    await expect(listing()).rejects.toMatchObject({ status: 400, reason: "invalid_grant" });
+    await expect(listing()).rejects.toBeInstanceOf(GDriveError);
+    expect(refused.asked).toHaveLength(2);
+  });
+
+  it.each([
+    ["429", () => Response.json({ error: "rate_limit_exceeded" }, { status: 429 })],
+    ["503", () => new Response("busy", { status: 503 })],
+    ["an answer cut short", () => new Response('{"access_to')],
+  ])("asks again for a listing after %s from the token's address", async (_, failure) => {
+    const { asked, fetch } = endpoint();
+    let failures = 1;
+    const files = new GDriveFilesApi({
+      token: driveAccessToken(JSON.stringify(person), {
+        fetch: (async (url: string, init?: RequestInit) =>
+          failures-- > 0 ? failure() : fetch(url, init)) as typeof globalThis.fetch,
+      }),
+      fetch: (async () => Response.json({ files: [] })) as unknown as typeof globalThis.fetch,
+      retryDelayMs: 1,
+    });
+    for await (const _ of files.list("/")) break;
+    expect(asked).toHaveLength(1);
   });
 
   it("refuses what is not a credentials file, without quoting it", () => {
