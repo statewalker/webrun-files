@@ -4,7 +4,7 @@
  * Provides a filesystem-like interface over S3 object storage.
  */
 
-import type { S3Client } from "@aws-sdk/client-s3";
+import type { HeadObjectCommandOutput, S3Client } from "@aws-sdk/client-s3";
 import {
   AbortMultipartUploadCommand,
   CompleteMultipartUploadCommand,
@@ -27,6 +27,7 @@ import type {
 import {
   basename,
   comparePaths,
+  MoveIncompleteError,
   normalizePath,
   removeMovedSource,
 } from "@statewalker/webrun-files";
@@ -437,6 +438,22 @@ export class S3FilesApi implements FilesApi {
     }
   }
 
+  /** The object at `key`, undefined when there is none. */
+  private async headObject(key: string): Promise<HeadObjectCommandOutput | undefined> {
+    try {
+      return await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }));
+    } catch (error: unknown) {
+      const err = error as { name?: string; $metadata?: { httpStatusCode?: number } };
+      if (err.name === "NotFound" || err.$metadata?.httpStatusCode === 404) return undefined;
+      throw error;
+    }
+  }
+
+  /** Deletes the object at `key`; S3 answers the same when there is none. */
+  private async deleteObject(key: string): Promise<void> {
+    await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
+  }
+
   async stats(path: string): Promise<FileStats | undefined> {
     const normalized = normalizePath(path);
     const key = this.resolveKey(path);
@@ -445,26 +462,13 @@ export class S3FilesApi implements FilesApi {
       return { kind: "directory" };
     }
 
-    // Try as file first
-    try {
-      const command = new HeadObjectCommand({
-        Bucket: this.bucket,
-        Key: key,
-      });
-
-      const response = await this.client.send(command);
-
+    const object = await this.headObject(key);
+    if (object)
       return {
         kind: "file",
-        size: response.ContentLength ?? 0,
-        lastModified: response.LastModified?.getTime() ?? 0,
+        size: object.ContentLength ?? 0,
+        lastModified: object.LastModified?.getTime() ?? 0,
       };
-    } catch (error: unknown) {
-      const err = error as { name?: string; $metadata?: { httpStatusCode?: number } };
-      if (err.name !== "NotFound" && err.$metadata?.httpStatusCode !== 404) {
-        throw error;
-      }
-    }
 
     // Check if it's a virtual directory
     const prefix = key ? `${key}/` : "";
@@ -494,27 +498,9 @@ export class S3FilesApi implements FilesApi {
   async remove(path: string): Promise<boolean> {
     const key = this.resolveKey(path);
 
-    // First try to delete as a single object
-    try {
-      const headCommand = new HeadObjectCommand({
-        Bucket: this.bucket,
-        Key: key,
-      });
-
-      await this.client.send(headCommand);
-
-      const deleteCommand = new DeleteObjectCommand({
-        Bucket: this.bucket,
-        Key: key,
-      });
-
-      await this.client.send(deleteCommand);
+    if (await this.headObject(key)) {
+      await this.deleteObject(key);
       return true;
-    } catch (error: unknown) {
-      const err = error as { name?: string; $metadata?: { httpStatusCode?: number } };
-      if (err.name !== "NotFound" && err.$metadata?.httpStatusCode !== 404) {
-        throw error;
-      }
     }
 
     // Delete all objects under this prefix (directory)
@@ -548,12 +534,7 @@ export class S3FilesApi implements FilesApi {
     }
 
     for (const keyToDelete of keysToDelete) {
-      const deleteCommand = new DeleteObjectCommand({
-        Bucket: this.bucket,
-        Key: keyToDelete,
-      });
-
-      await this.client.send(deleteCommand);
+      await this.deleteObject(keyToDelete);
     }
 
     return true;
@@ -568,9 +549,30 @@ export class S3FilesApi implements FilesApi {
    * never returned for a half-done move.
    */
   async move(source: string, target: string): Promise<boolean> {
-    const copied = await this.copy(source, target);
-    if (!copied) return false;
-    await removeMovedSource(this, normalizePath(source), normalizePath(target));
+    const from = normalizePath(source);
+    const to = normalizePath(target);
+    const moved = await this.stats(from);
+    if (moved && from === to) return true;
+    if (!moved || !(await this.copy(from, to))) return false;
+    if (moved.kind === "directory") {
+      await removeMovedSource(this, from, to);
+      return true;
+    }
+    // The object itself, not the path: once it is gone the path may be a prefix of other objects,
+    // which a second `remove` would take with it.
+    let cause: unknown;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        await this.deleteObject(this.resolveKey(from));
+        return true;
+      } catch (error) {
+        cause = error;
+      }
+    }
+    // Only the answers may have been lost. Said to be incomplete, the move would have its caller
+    // remove `from`, which by then is that prefix.
+    const left = await this.headObject(this.resolveKey(from)).catch(() => true);
+    if (left) throw new MoveIncompleteError(from, to, { cause });
     return true;
   }
 
