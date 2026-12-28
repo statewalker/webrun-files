@@ -161,6 +161,38 @@ describe("AzureBlobFilesApi", () => {
     expect(await readText(files, "/f")).toBe("f");
   });
 
+  it("moves and removes a file without the blobs its name is a prefix of", async () => {
+    const files = open("shared-name");
+    await writeText(files, "/docs/x", "x");
+    await writeText(files, "/docs", "file");
+    expect(await files.move("/docs", "/y")).toBe(true);
+    expect(await readText(files, "/y")).toBe("file");
+    expect(await readText(files, "/docs/x")).toBe("x");
+    await writeText(files, "/docs", "file");
+    expect(await files.remove("/docs")).toBe(true);
+    expect(await readText(files, "/docs/x")).toBe("x");
+    await expect(files.copy("/y", "/docs")).rejects.toThrow("it is a directory");
+  });
+
+  it("moves and removes a directory another tool marked with a trailing slash", async () => {
+    const files = open("slash");
+    const mark = async (name: string) => {
+      const response = await fetch(`${endpoint}/${container}/slash/${name}/${sasToken()}`, {
+        method: "PUT",
+        headers: { "x-ms-version": "2021-12-02", "x-ms-blob-type": "BlockBlob" },
+      });
+      expect(response.status).toBe(201);
+    };
+    await mark("docs");
+    await writeText(files, "/docs/a", "a");
+    expect(await files.move("/docs", "/z")).toBe(true);
+    expect(await files.exists("/docs")).toBe(false);
+    expect(await readText(files, "/z/a")).toBe("a");
+    await mark("empty");
+    expect(await files.remove("/empty")).toBe(true);
+    expect(await files.exists("/empty")).toBe(false);
+  });
+
   it("copies and removes directories of several listing pages' worth of names", async () => {
     const files = open("many");
     const names = Array.from({ length: 40 }, (_, i) => `/d/${i} & <${i}>.txt`);

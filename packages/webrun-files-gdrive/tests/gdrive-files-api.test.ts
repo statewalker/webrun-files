@@ -132,6 +132,45 @@ describe("GDriveFilesApi", () => {
     expect(await files.exists("/a")).toBe(false);
   });
 
+  it("replaces no folder that holds anything, hidden documents and namesakes included", async () => {
+    const drive = new FakeDrive();
+    const files = open(drive);
+    await files.mkdir("/a/Notes");
+    const notes = drive.add({ name: "Notes", mimeType: FOLDER });
+    drive.add({ name: "Doc", mimeType: "application/vnd.google-apps.document", parent: notes.id });
+    expect(await files.move("/a/Notes", "/Notes")).toBe(false);
+    const full = drive.add({ name: "R", mimeType: FOLDER });
+    drive.add({ name: "real.txt", parent: full.id });
+    drive.add({ name: "R", mimeType: FOLDER });
+    expect(await files.move("/a/Notes", "/R")).toBe(false);
+    const mixed = drive.add({ name: "M" });
+    drive.add({ name: "M", mimeType: FOLDER });
+    expect(await files.move("/a/Notes", "/M")).toBe(false);
+    expect([notes, full, mixed].map((i) => i.trashed)).toEqual([false, false, false]);
+  });
+
+  it("moves the latest of several files with one name, and no folder of several", async () => {
+    const drive = new FakeDrive();
+    const files = open(drive);
+    drive.add({ name: "x", data: toBytes("old") });
+    drive.add({ name: "x", data: toBytes("new") });
+    expect(await files.move("/x", "/y")).toBe(true);
+    expect(await readText(files, "/y")).toBe("new");
+    expect(await files.exists("/x")).toBe(false);
+    drive.add({ name: "d", mimeType: FOLDER });
+    drive.add({ name: "d", mimeType: FOLDER });
+    await expect(files.move("/d", "/e")).rejects.toThrow("several items of that name");
+    expect(named(drive, "d")).toHaveLength(2);
+  });
+
+  it("sends more than 5 MB as a resumable upload, whatever the block size", async () => {
+    const drive = new FakeDrive();
+    const files = open(drive);
+    await files.write("/big", [new Uint8Array(6_000_000)]);
+    expect(await files.stats("/big")).toMatchObject({ size: 6_000_000 });
+    expect(drive.sessions.size).toBe(1);
+  });
+
   it("copies a folder into itself without end", async () => {
     const files = open(new FakeDrive());
     await writeText(files, "/a/x", "x");

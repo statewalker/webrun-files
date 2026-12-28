@@ -106,7 +106,9 @@ memory while they are sorted.
   succeeded but the source can't be deleted, `move` throws a `MoveIncompleteError`.
 - **Two large writes of one blob at once**: committing one drops the other's blocks, and that write
   throws an `AzureBlobError` with the code `InvalidBlockList`. `createExclusive` answers `false`.
-- **`write` to a path that is a directory is not refused**: the marker is replaced by the file.
+- **`write` to a path that is a directory is not refused**: the blob is written beside the names
+  under it. The path is then a file, `list` shows only the file, and `remove` and `move` of it leave
+  those names alone.
 - **Refusals are `AzureBlobError`s** with the HTTP `status` and the service's `code`
   (`AuthenticationFailed`, `ContainerNotFound`). A missing container is an error, not a missing
   file. Busy answers and broken connections are tried again, up to four times.

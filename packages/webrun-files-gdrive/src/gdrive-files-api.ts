@@ -24,6 +24,8 @@ const BYTES = "application/octet-stream";
 /** A block of a resumable upload is a multiple of this. */
 const BLOCK_UNIT = 256 * 1024;
 const DEFAULT_BLOCK_SIZE = 8 * 1024 * 1024;
+/** The most Drive takes in one request; a larger file is a resumable upload. */
+const SINGLE_REQUEST = 5 * 1000 * 1000;
 /** How long a folder's id is reused before it is looked up again (ms). */
 const DEFAULT_FOLDER_CACHE = 5000;
 
@@ -312,7 +314,7 @@ export class GDriveFilesApi implements FilesApi {
     let offset = 0;
     try {
       for await (const { data, last } of blocksOf(content, this.#blockSize)) {
-        if (last && !session) {
+        if (last && !session && data.length <= SINGLE_REQUEST) {
           // One request: the bytes alone into a file that is there, with the metadata otherwise.
           await this.#requests.send(
             existing
@@ -439,19 +441,24 @@ export class GDriveFilesApi implements FilesApi {
   }
 
   /** One request, so a folder moves with all it holds. A file replaced at the target goes to the
-   * trash once the new one is in place. */
+   * trash once the new one is in place, and so do older files of the source's name, which would show
+   * in its place. */
   async move(source: string, target: string): Promise<boolean> {
     const from = normalizePath(source);
     const to = normalizePath(target);
-    const [moved] = await this.#at(from);
+    const [moved, ...older] = await this.#at(from);
     if (!moved || from === "/") return false;
     if (from === to) return true;
     if (to === "/" || to.startsWith(`${from}/`)) return false;
     const replaced = await this.#at(to);
-    if (replaced[0]) {
-      if (isFolder(replaced[0]) !== isFolder(moved)) return false;
-      if (isFolder(moved)) for await (const _ of this.list(to)) return false;
+    for (const item of replaced) {
+      if (isFolder(item) !== isFolder(moved)) return false;
+      // whatever it holds, the documents a listing leaves out included
+      if (isFolder(item))
+        for await (const _ of this.#search(`${quoted(item.id)} in parents`)) return false;
     }
+    if (isFolder(moved) && older.length > 0)
+      throw new Error(`Cannot move ${from}: Google Drive has several items of that name there`);
     const [oldParent, newParent] = [
       (await this.#folder(dirname(from))) as Item,
       await this.#ensureFolder(dirname(to)),
@@ -470,7 +477,7 @@ export class GDriveFilesApi implements FilesApi {
     });
     this.#forget(from);
     this.#forget(to);
-    for (const item of replaced) await this.#trash(item);
+    for (const item of [...replaced, ...older]) await this.#trash(item);
     return true;
   }
 

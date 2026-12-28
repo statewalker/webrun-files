@@ -230,12 +230,12 @@ export class AzureBlobFilesApi implements FilesApi {
     } while (marker);
   }
 
-  /** Every blob under a normalized path, directory markers included. */
+  /** Every blob under a normalized path, directory markers included, among them the "docs/" some
+   * tools keep an empty directory with. */
   async #allUnder(path: string): Promise<BlobEntry[]> {
     const under = this.#under(path);
     const found: BlobEntry[] = [];
-    for await (const { blobs } of this.#pages(under, {}))
-      found.push(...blobs.filter((b) => b.name !== under));
+    for await (const { blobs } of this.#pages(under, {})) found.push(...blobs);
     return found;
   }
 
@@ -301,6 +301,9 @@ export class AzureBlobFilesApi implements FilesApi {
 
   async remove(path: string): Promise<boolean> {
     const normal = normalizePath(path);
+    // A file may share its name with a prefix of others: those are not its content, and stay.
+    if (normal !== "/" && (await this.#head(this.#nameOf(normal)))?.kind === "file")
+      return this.#delete(this.#nameOf(normal));
     const under = await this.#allUnder(normal);
     await parallel(
       under.filter((b) => !b.directory),
@@ -345,13 +348,15 @@ export class AzureBlobFilesApi implements FilesApi {
     if (!stats) return false;
     if (from === to) return true;
     if (stats.kind === "file") {
+      if ((await this.stats(to))?.kind === "directory")
+        throw new Error(`Cannot copy a file to ${to}: it is a directory`);
       await this.#copyBlob(this.#nameOf(from), this.#fileName(to));
       return true;
     }
     // listed whole before the first copy: the target may be inside the source
-    const entries = await this.#allUnder(from);
-    await this.mkdir(to);
     const [under, targetUnder] = [this.#under(from), this.#under(to)];
+    const entries = (await this.#allUnder(from)).filter(({ name }) => name !== under);
+    await this.mkdir(to);
     await parallel(entries, async ({ name, directory }) => {
       const relative = name.slice(under.length);
       if (directory) await this.mkdir(`${to}/${relative}`);

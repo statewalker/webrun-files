@@ -67,7 +67,7 @@ console.log(await readText(files, "/docs/hello.txt"));
 | -------- | -------------------------------------------------------------------------------------------------------------- |
 | any path | one `files.list` per folder on the way whose id is not known, and one for the last name                        |
 | `read`   | `files.get` with `alt=media`, and `Range` when `start` or `length` is given                                    |
-| `write`  | up to `blockSize`: one upload; above: a resumable upload. Into the existing file's id when there is one        |
+| `write`  | up to 5 MB: one upload; above: a resumable upload. Into the existing file's id when there is one               |
 | `mkdir`  | `files.create` of each missing folder                                                                          |
 | `list`   | `files.list` of the folder's children, a page of 1000 at a time, sorted in memory; one per folder if recursive |
 | `move`   | one `files.update` (name and parent), so a folder moves whole                                                  |
@@ -82,7 +82,8 @@ console.log(await readText(files, "/docs/hello.txt"));
 - **There is no `createExclusive`.** Drive can't create a name only if it is free, so code that
   needs lock files (git) must do without them here.
 - **Two files with one name**: a path means the folder if one is there, else the file changed last,
-  and `remove` removes them all. Within one `GDriveFilesApi`, concurrent writes create a name once;
+  and `remove` removes them all. `move` moves that file and puts the older ones in the trash;
+  of several folders with one name it moves none and throws. Within one `GDriveFilesApi`, concurrent writes create a name once;
   two clients creating it at the same moment make two files.
 - **Google's own documents** (Docs, Sheets, Slides) and shortcuts are left out: they have no bytes
   to read. Removing a folder moves them to the trash with it.
