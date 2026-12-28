@@ -198,8 +198,8 @@ export class S3FilesApi implements FilesApi {
     let partNumber = 1;
 
     const flushPart = async (isLast: boolean) => {
-      // An exclusive create of empty content still has to create the object.
-      if (buffer.length === 0 && !(exclusive && isLast && !uploadId)) return;
+      // Empty content still has to create the object.
+      if (buffer.length === 0 && !(isLast && !uploadId)) return;
 
       const partLength = buffer.reduce((sum, c) => sum + c.length, 0);
       const partBuffer = new Uint8Array(partLength);

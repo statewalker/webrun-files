@@ -114,9 +114,11 @@ after any path. A remote or very large listing can be read page by page without 
 iterator open. JavaScript's `<` is not this order above U+FFFF, so compare paths with
 `comparePaths`.
 
-**One shared test suite.** `webrun-files-tests` holds the contract as executable tests (77 for the
-interface, 11 for a 256 MiB file). Every backend here runs them, and so do the transports (the HTTP
-stubs, the RPC client over its server), which is what keeps the implementations in agreement.
+**One shared test suite.** `webrun-files-tests` holds the contract as executable tests (91 for the
+interface, 11 for a big file, 256 MiB by default). Every backend here runs both, and so do the
+transports (the HTTP stubs, the RPC client over its server) and the wrappers of
+`webrun-files-composite`, which is what keeps the implementations in agreement.
+`scripts/shared-suites.test.mjs`, a part of `pnpm test`, fails when an implementation does not.
 
 ## What will surprise you
 
@@ -127,8 +129,8 @@ stubs, the RPC client over its server), which is what keeps the implementations 
   for the HTTP stubs both directly and over a real `@hono/node-server` connection, and a 64 MiB run
   for the RPC client over its server. The `webrun-files-sqlite` run peaks at about 2.5 GB of memory, because `SqlarFilesApi` holds whole
   files by design. Under a tight memory limit it dies as an out-of-memory crash, not a test failure.
-- **`pnpm test` barely tests `webrun-files-s3`.** It runs only the listing-order tests against a
-  fake client. The real suites run against an S3 server and need Docker:
+- **`pnpm test` runs `webrun-files-s3` against an S3 server in memory.** The same suites against a
+  real server need Docker, and run nightly:
   `pnpm --filter @statewalker/webrun-files-s3 test:integration`.
 - **`pnpm typecheck` checks nothing yet.** The root script runs `pnpm -r run typecheck`, and no
   package defines a `typecheck` script.

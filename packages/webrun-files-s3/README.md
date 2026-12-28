@@ -144,12 +144,9 @@ under `a/` both exist, `/a` is listed once, as the file, the same answer `stats(
   removed. When the copy succeeded but the source cannot be deleted, `move` retries the delete
   once, then throws a `MoveIncompleteError` (`move /a -> /b: the target was replaced, but the
   source could not be removed`) instead of returning `false`.
-- **Writing zero chunks creates nothing.** `write(path, [])` sends no request, so the path does not
-  exist afterwards. Pass `[new Uint8Array(0)]` to create an empty file.
 - **Only the key is exclusive.** A directory is a key prefix, so an existing one makes
   `createExclusive` return `false` through the check before the upload, but a directory created
-  concurrently with the call is not excluded. Unlike `write`, `createExclusive(path, [])`
-  creates an empty object.
+  concurrently with the call is not excluded.
 - **Single-request copies.** Each object is copied with one `CopyObject`, which S3 limits to 5 GB
   per object.
 - **Errors other than not-found propagate.** `read` treats `404` and `416` as an empty read; any
@@ -157,13 +154,14 @@ under `a/` both exist, `/a` is listed once, as the file, the same answer `stats(
 
 ### Testing
 
-`pnpm test` runs only unit tests, against fake clients: listing order across pages, and how
-`createExclusive` handles `412` (returns `false`, also from `CompleteMultipartUpload`) and `409`
-(retried, then thrown).
+`pnpm test` runs the shared `createFilesApiTests` and `createBigFilesApiTests` suites through the
+real AWS client against an S3 server in memory (`tests/s3-server.ts`), with pages of 1000 keys and
+of two. It also tests, against fake clients, listing order across pages, and how `createExclusive`
+handles `412` (returns `false`, also from `CompleteMultipartUpload`) and `409` (retried, then
+thrown).
 `pnpm test:integration` needs Docker: it starts
 [RustFS](https://github.com/rustfs/rustfs) through testcontainers (`rustfs/rustfs:latest`, override
-with `RUSTFS_IMAGE`) and runs the shared `createFilesApiTests` and `createBigFilesApiTests` suites
-against it, the `createExclusive` cases included. Those race `createExclusive` across two
+with `RUSTFS_IMAGE`) and runs the same suites against it, the `createExclusive` cases included. Those race `createExclusive` across two
 `S3FilesApi` instances with separate clients over one bucket, and a multipart create across two
 clients as well.
 

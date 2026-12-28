@@ -7,7 +7,14 @@
 
 import type { FilesApi } from "@statewalker/webrun-files";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { collectGenerator, collectStream, fromBytes, randomBytes, toBytes } from "../test-utils.js";
+import {
+  asFileStats,
+  collectGenerator,
+  collectStream,
+  fromBytes,
+  randomBytes,
+  toBytes,
+} from "../test-utils.js";
 import { createCreateExclusiveTests } from "./create-exclusive.suite.js";
 import { createFileStatsConformanceTests } from "./file-stats.suite.js";
 import { createListOrderTests } from "./list-order.suite.js";
@@ -109,6 +116,18 @@ export function createFilesApiTests(name: string, factory: FilesApiFactory): voi
 
         const result = await collectStream(ctx.api.read("/empty.txt"));
         expect(result.length).toBe(0);
+      });
+
+      it("should write an empty file from no chunks, over what was there too", async () => {
+        async function* nothing(): AsyncGenerator<Uint8Array> {}
+        await ctx.api.write("/none.txt", []);
+        await ctx.api.write("/full.txt", [toBytes("full")]);
+        await ctx.api.write("/full.txt", nothing());
+
+        for (const path of ["/none.txt", "/full.txt"]) {
+          expect(asFileStats(await ctx.api.stats(path)).size).toBe(0);
+          expect((await collectStream(ctx.api.read(path))).length).toBe(0);
+        }
       });
 
       it("should write from multiple chunks", async () => {
