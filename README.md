@@ -1,9 +1,10 @@
 # webrun-files
 
 This repository holds `FilesApi`, one small interface for file storage, and its implementations:
-memory, Node.js, the browser File System Access API, S3, SQLite (over `@statewalker/db-api`:
-node:sqlite, the browser, Cloudflare Durable Objects), HTTP and any RPC. A set of decorators mounts, guards,
-filters and layers them. Application code is written once against `FilesApi`; the backend is picked where the code runs. All public
+memory, Node.js, the browser File System Access API, S3, Azure Blob Storage, Google Drive, SQLite
+(over `@statewalker/db-api`: node:sqlite, the browser, Cloudflare Durable Objects), HTTP and any
+RPC. A set of decorators mounts, guards, filters and layers them. Application code is written once
+against `FilesApi`; the backend is picked where the code runs. All public
 packages are published to npm under `@statewalker/`.
 
 ## The shape: one interface, one package per backend
@@ -15,6 +16,8 @@ packages/
   webrun-files-node       node:fs/promises backend, rooted at a directory
   webrun-files-browser    File System Access API backend (user directories, OPFS)
   webrun-files-s3         S3 / S3-compatible backend (peer: @aws-sdk/client-s3)
+  webrun-files-azure      Azure Blob Storage backend, over fetch
+  webrun-files-gdrive     Google Drive backend, over fetch
   webrun-files-sqlite     two SQLite backends over a `Db` (node:sqlite, browser, Durable Objects)
   webrun-files-http       FilesApi served over HTTP and consumed again, fetch primitives only
   webrun-files-rpc        FilesApi over any RPC: streams as chunks keyed by (streamId, chunkId)
@@ -33,6 +36,8 @@ packages/
 | [`@statewalker/webrun-files-node`](./packages/webrun-files-node)           | Node.js backend over `fs/promises`.                                                                       | [npm](https://www.npmjs.com/package/@statewalker/webrun-files-node)      |
 | [`@statewalker/webrun-files-browser`](./packages/webrun-files-browser)     | Browser backend over directory handles, including OPFS.                                                   | [npm](https://www.npmjs.com/package/@statewalker/webrun-files-browser)   |
 | [`@statewalker/webrun-files-s3`](./packages/webrun-files-s3)               | Amazon S3 and S3-compatible stores.                                                                       | [npm](https://www.npmjs.com/package/@statewalker/webrun-files-s3)        |
+| [`@statewalker/webrun-files-azure`](./packages/webrun-files-azure)         | Azure Blob Storage.                                                                                       | [npm](https://www.npmjs.com/package/@statewalker/webrun-files-azure)     |
+| [`@statewalker/webrun-files-gdrive`](./packages/webrun-files-gdrive)       | Google Drive.                                                                                             | [npm](https://www.npmjs.com/package/@statewalker/webrun-files-gdrive)    |
 | [`@statewalker/webrun-files-sqlite`](./packages/webrun-files-sqlite)       | Block store and SQLite Archive backends.                                                                  | [npm](https://www.npmjs.com/package/@statewalker/webrun-files-sqlite)    |
 | [`@statewalker/webrun-files-http`](./packages/webrun-files-http)           | HTTP server stub and client stub.                                                                         | [npm](https://www.npmjs.com/package/@statewalker/webrun-files-http)      |
 | [`@statewalker/webrun-files-rpc`](./packages/webrun-files-rpc)             | FilesApi over any RPC (Durable Object RPC, postMessage, …): server and client, streaming in keyed chunks. | [npm](https://www.npmjs.com/package/@statewalker/webrun-files-rpc)       |

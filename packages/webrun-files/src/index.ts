@@ -11,6 +11,8 @@
  * - @statewalker/webrun-files-node (Node.js)
  * - @statewalker/webrun-files-browser (browser)
  * - @statewalker/webrun-files-s3 (S3)
+ * - @statewalker/webrun-files-azure (Azure Blob Storage)
+ * - @statewalker/webrun-files-gdrive (Google Drive)
  * - @statewalker/webrun-files-sqlite (SQLite over @statewalker/db-api: node:sqlite, browser, Durable Objects)
  * - @statewalker/webrun-files-http (a FilesApi served and consumed over HTTP)
  * - @statewalker/webrun-files-composite (mount several backends as one tree)
