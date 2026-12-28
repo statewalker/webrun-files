@@ -1,5 +1,13 @@
 # @statewalker/webrun-files
 
+## 0.12.2
+
+### Patch Changes
+
+- Release of the changes since the last published version:
+  
+  - files changed: README.md, dist/cjs/index.d.cts, dist/index.d.ts, dist/index.d.ts.map, src/index.ts
+
 ## 0.12.1
 
 ### Patch Changes
