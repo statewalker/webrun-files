@@ -1,6 +1,6 @@
 import { createVerify, generateKeyPairSync } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { driveAccessToken } from "../src/index.js";
+import { driveAccessToken, GDriveError, GDriveFilesApi } from "../src/index.js";
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", {
   modulusLength: 2048,
@@ -73,6 +73,20 @@ describe("driveAccessToken", () => {
     const second = driveAccessToken(JSON.stringify(person), { fetch: refused.fetch });
     await expect(second()).rejects.toThrow("Google refused the credentials: Token expired");
     await expect(second()).rejects.toThrow();
+    expect(refused.asked).toHaveLength(2);
+  });
+
+  it("asks once for a listing when Google refuses the credentials", async () => {
+    const refused = endpoint(0, { error: "invalid_grant" });
+    const files = new GDriveFilesApi({
+      token: driveAccessToken(JSON.stringify(person), { fetch: refused.fetch }),
+      retryDelayMs: 1,
+    });
+    const listing = async () => {
+      for await (const _ of files.list("/")) break;
+    };
+    await expect(listing()).rejects.toMatchObject({ status: 400, reason: "invalid_grant" });
+    await expect(listing()).rejects.toBeInstanceOf(GDriveError);
     expect(refused.asked).toHaveLength(2);
   });
 
