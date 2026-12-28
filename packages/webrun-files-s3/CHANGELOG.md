@@ -1,5 +1,17 @@
 # @statewalker/webrun-files-s3
 
+## 0.13.0
+
+### Minor Changes
+
+- 3efba85: `write(path, [])` creates an empty file, or empties the one that is there, as every other `FilesApi` does. It used to do nothing.
+
+### Patch Changes
+
+- 42b56e9: Moving a file no longer deletes the objects under its name (`docs/x` beside `docs`) when the answer to the deletion is lost, and a file moved onto itself stays.
+- Updated dependencies
+  - @statewalker/webrun-files@0.12.2
+
 ## 0.12.2
 
 ### Patch Changes

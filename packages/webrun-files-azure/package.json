@@ -1,6 +1,6 @@
 {
   "name": "@statewalker/webrun-files-azure",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": false,
   "type": "module",
   "description": "Azure Blob Storage FilesApi implementation for webrun-files, over fetch",
