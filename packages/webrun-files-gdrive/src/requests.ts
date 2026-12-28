@@ -73,8 +73,8 @@ export class DriveRequester {
       try {
         response = await this.#send(request, renew);
       } catch (error) {
-        // the token refused: asking again gives the same answer
-        const refused = error instanceof GDriveError && error.status < 500 && error.status !== 429;
+        // the credentials refused: asking again gives the same answer
+        const refused = error instanceof GDriveError;
         if (refused || once || attempt >= ATTEMPTS || request.signal?.aborted) throw error;
         await this.pause(attempt);
         continue;

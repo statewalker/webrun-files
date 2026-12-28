@@ -90,6 +90,25 @@ describe("driveAccessToken", () => {
     expect(refused.asked).toHaveLength(2);
   });
 
+  it.each([
+    ["429", () => Response.json({ error: "rate_limit_exceeded" }, { status: 429 })],
+    ["503", () => new Response("busy", { status: 503 })],
+    ["an answer cut short", () => new Response('{"access_to')],
+  ])("asks again for a listing after %s from the token's address", async (_, failure) => {
+    const { asked, fetch } = endpoint();
+    let failures = 1;
+    const files = new GDriveFilesApi({
+      token: driveAccessToken(JSON.stringify(person), {
+        fetch: (async (url: string, init?: RequestInit) =>
+          failures-- > 0 ? failure() : fetch(url, init)) as typeof globalThis.fetch,
+      }),
+      fetch: (async () => Response.json({ files: [] })) as unknown as typeof globalThis.fetch,
+      retryDelayMs: 1,
+    });
+    for await (const _ of files.list("/")) break;
+    expect(asked).toHaveLength(1);
+  });
+
   it("refuses what is not a credentials file, without quoting it", () => {
     expect(() => driveAccessToken("s3cret")).toThrow(/^The Google credentials are not JSON/);
     expect(() => driveAccessToken('{"installed":{"client_secret":"s3cret"}}')).toThrow(
